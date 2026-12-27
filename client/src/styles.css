@@ -22,7 +22,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 :focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 
 .heading { font: 400 30px/1.2 'Tenor Sans', 'Gill Sans', sans-serif; overflow-wrap: anywhere; }
-.lead { margin: 8px 0 24px; color: #5A5F66; }
+.lead { margin: 8px 0 24px; color: #5A5F66; overflow-wrap: anywhere; }
 .lead-wide { margin-bottom: 28px; }
 .error { margin: 0; color: #000000; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -65,6 +65,8 @@ a.button-primary, a.button-primary:hover, a.icon-filled, a.icon-filled:hover { c
 [aria-disabled='true'] { cursor: default; opacity: 0.5; }
 
 .quiet { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: #5A5F66; font-size: 14px; }
+.quiet-link { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+a.quiet:hover { color: #000000; }
 
 /* Fields */
 .fields { display: flex; flex-direction: column; gap: 16px; }
@@ -99,6 +101,7 @@ a.button-primary, a.button-primary:hover, a.icon-filled, a.icon-filled:hover { c
 .card { display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: 4px; }
 .card-tile { background: #F0F1F3; }
 .card-lined { margin: 20px 0 24px; border: 1px solid #D9DCE0; }
+.screen-foot { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: auto; padding-bottom: 16px; }
 
 /* Shell: tabs under 800px, side menu from 800px */
 .shell { display: flex; flex-direction: column; min-height: 100dvh; }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Member } from '../../../shared/types.js'
-import { api } from '../api.js'
+import { api, ApiError } from '../api.js'
 import { usePoll } from '../poll.js'
 import { useSession } from '../session.js'
 import { Button, Dialog, ErrorText, Heading, Shell, useAction } from '../ui.js'
@@ -10,7 +10,7 @@ const joined = (member: Member) => member.isFounder
   : `Joined ${new Date(member.joinedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
 
 export function Members() {
-  const { me, setMe, refresh } = useSession()
+  const { me, setMe, refresh, signOut } = useSession()
   const account = useAction()
   const copy = useAction()
   const check = useAction()
@@ -59,14 +59,13 @@ export function Members() {
     try {
       await api('POST', '/household/leave')
       setMe({ user: me!.user, household: null })
+    } catch (err) {
+      // Already out, from somewhere else: this screen is out of date.
+      if (!(err instanceof ApiError && err.code === 'no_household')) throw err
+      await refresh()
     } finally {
       setAsking(false)
     }
-  })
-
-  const signOut = () => account.run(async () => {
-    await api('POST', '/auth/signout')
-    setMe(null)
   })
 
   return (
@@ -99,11 +98,11 @@ export function Members() {
       </section>
       <ErrorText>{copy.error || account.error}</ErrorText>
       <div className="account">
-        <button type="button" className="quiet" disabled={account.busy} onClick={signOut}>Sign out</button>
+        <button type="button" className="quiet" disabled={account.busy} onClick={() => account.run(signOut)}>Sign out</button>
         <button type="button" className="quiet" disabled={account.busy} onClick={askToLeave}>Leave household</button>
       </div>
       {asking && (
-        <Dialog title="Leave household" onClose={() => setAsking(false)}>
+        <Dialog title="Leave household" busy={account.busy} onClose={() => setAsking(false)}>
           <p>
             {last
               ? "You're the last member. Leaving deletes this household and its items."
@@ -112,7 +111,7 @@ export function Members() {
           <ErrorText>{check.error}</ErrorText>
           <div className="dialog-actions">
             <Button disabled={account.busy || check.busy || check.error !== ''} onClick={leave}>Leave household</Button>
-            <Button variant="outline" onClick={() => setAsking(false)}>Cancel</Button>
+            <Button variant="outline" data-safe disabled={account.busy} onClick={() => setAsking(false)}>Cancel</Button>
           </div>
         </Dialog>
       )}

@@ -8,6 +8,7 @@ interface Session {
   loading: boolean
   setMe(me: Me | null): void
   refresh(): Promise<void>
+  signOut(): Promise<void>
 }
 
 const SessionContext = createContext<Session | null>(null)
@@ -47,6 +48,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const signOut = useCallback(async () => {
+    await api('POST', '/auth/signout')
+    setMe(null)
+  }, [setMe])
+
   const load = useCallback(() => {
     setLoading(true)
     setFailure('')
@@ -68,5 +74,5 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       </main>
     )
   }
-  return <SessionContext value={{ me, loading, setMe, refresh }}>{children}</SessionContext>
+  return <SessionContext value={{ me, loading, setMe, refresh, signOut }}>{children}</SessionContext>
 }

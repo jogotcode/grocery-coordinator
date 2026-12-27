@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
+import { cleanInviteCode } from '../../../shared/inviteCode.js'
 import type { Me } from '../../../shared/types.js'
-import { api } from '../api.js'
+import { api, ApiError } from '../api.js'
 import { useSession } from '../session.js'
 import { Button, buttonClass, ErrorText, Heading, useAction } from '../ui.js'
 import { Avocados } from './Avocados.js'
 
 const PENDING = 'pendingInvite'
 
-/** Where to go after signing up or in, if an invite link led there. */
+/** An invite neither accepted nor declined yet: where to go back to it. */
 export function pendingInvitePath(): string | null {
   const code = sessionStorage.getItem(PENDING)
   return code && `/join/${encodeURIComponent(code)}`
 }
+
+const forgetInvite = () => sessionStorage.removeItem(PENDING)
 
 export function Join() {
   const { code = '' } = useParams()
@@ -23,29 +26,54 @@ function Invite({ code }: { code: string }) {
   const { me, setMe } = useSession()
   const join = useAction()
   const [household, setHousehold] = useState('')
-  const [failure, setFailure] = useState('')
-  const signedIn = me !== null
+  const [failure, setFailure] = useState<Error | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const current = me?.household
+  const already = current?.code === cleanInviteCode(code)
+  // No household has this code, so there is nothing to come back to.
+  const bad = failure instanceof ApiError && failure.code === 'bad_code'
 
   useEffect(() => {
     api<{ householdName: string }>('GET', `/invites/${encodeURIComponent(code)}`)
       .then((invite) => setHousehold(invite.householdName))
-      .catch((err: Error) => setFailure(err.message))
-  }, [code])
+      .catch(setFailure)
+  }, [code, attempt])
 
-  // Kept only while signed out, to come back here after sign-up or sign-in.
+  // Kept until the person joins or declines: through sign-up, a failed lookup, or leaving.
   useEffect(() => {
-    if (signedIn) sessionStorage.removeItem(PENDING)
-    else if (household) sessionStorage.setItem(PENDING, code)
-  }, [signedIn, household, code])
+    if (already || bad) forgetInvite()
+    else sessionStorage.setItem(PENDING, code)
+  }, [already, bad, code])
 
-  if (me?.household?.code === code.toUpperCase().replace(/[^A-Z0-9]/g, '')) return <Navigate to="/" replace />
+  if (already) return <Navigate to="/" replace />
+
+  function tryAgain() {
+    setFailure(null)
+    setAttempt((n) => n + 1)
+  }
+
+  const accept = () => join.run(async () => {
+    try {
+      setMe(await api<Me>('POST', '/household/join', { code }))
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'bad_code') setFailure(err)
+      throw err
+    }
+  })
 
   if (failure) {
     return (
       <main className="screen">
         <div className="actions">
-          <ErrorText>{failure}</ErrorText>
-          <Link className={buttonClass('primary')} to="/">Continue</Link>
+          <ErrorText>{failure.message}</ErrorText>
+          {bad ? (
+            <Link className={buttonClass('primary')} to="/">Continue</Link>
+          ) : (
+            <>
+              <Button onClick={tryAgain}>Try again</Button>
+              <Link className={buttonClass('outline')} to="/" onClick={forgetInvite}>Not now</Link>
+            </>
+          )}
         </div>
       </main>
     )
@@ -56,16 +84,22 @@ function Invite({ code }: { code: string }) {
     <main className="screen">
       <Avocados />
       <Heading>Join {household}</Heading>
-      <p className="lead">Everyone in a household shares one list.</p>
+      <p className="lead">
+        {current
+          ? `You're in ${current.name} now. Leave it first, then open this link again.`
+          : 'Everyone in a household shares one list.'}
+      </p>
       <ErrorText>{join.error}</ErrorText>
       <div className="actions">
-        {me ? (
+        {current ? (
           <>
-            <Button disabled={join.busy}
-              onClick={() => join.run(async () => setMe(await api<Me>('POST', '/household/join', { code })))}>
-              Join household
-            </Button>
-            <Link className={buttonClass('outline')} to="/">Not now</Link>
+            <Link className={buttonClass('primary')} to="/members">Go to Members</Link>
+            <Link className="quiet quiet-link" to="/" onClick={forgetInvite}>Stay in {current.name}</Link>
+          </>
+        ) : me ? (
+          <>
+            <Button disabled={join.busy} onClick={accept}>Join household</Button>
+            <Link className={buttonClass('outline')} to="/" onClick={forgetInvite}>Not now</Link>
           </>
         ) : (
           <>

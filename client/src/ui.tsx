@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useSession } from './session.js'
 
@@ -89,18 +89,35 @@ export function Shell({ active, focused = false, children }:
   )
 }
 
-export function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose(): void }) {
+/**
+ * A button marked `data-safe` gets the focus, for questions that destroy something.
+ * While `busy`, Escape does not close it; its Cancel button should be disabled too.
+ */
+export function Dialog({ title, busy = false, children, onClose }:
+  { title: string; busy?: boolean; children: ReactNode; onClose(): void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   // A layout effect, so closing happens while the dialog is still on the page and focus returns.
   useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
+    dialog.querySelector<HTMLElement>('[data-safe]')?.focus()
     return () => dialog.close()
   }, [])
+  // On the document: the pressed button is disabled by now, so the focus is no longer inside.
+  // Stopping the key itself, because the browser lets a second Escape past `cancel`.
+  useEffect(() => {
+    if (!busy) return
+    const hold = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') event.preventDefault()
+    }
+    document.addEventListener('keydown', hold)
+    return () => document.removeEventListener('keydown', hold)
+  }, [busy])
   return (
     // The close event also follows the effect's own cleanup; only a dialog left closed counts.
-    <dialog ref={ref} aria-labelledby={id} onClose={() => { if (!ref.current?.open) onClose() }}>
+    <dialog ref={ref} aria-labelledby={id} onCancel={(event) => { if (busy) event.preventDefault() }}
+      onClose={() => { if (!ref.current?.open) onClose() }}>
       <h2 id={id}>{title}</h2>
       {children}
     </dialog>

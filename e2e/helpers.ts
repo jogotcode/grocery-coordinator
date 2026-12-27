@@ -42,3 +42,13 @@ export async function joinAs(browser: Browser, person: string, code: string) {
   await expect(page.getByRole('heading', { name: 'Household items' })).toBeVisible()
   return { context, page }
 }
+
+/** Every visible button, link and field is at least 44px both ways. */
+export async function expectTapTargets(page: Page) {
+  const targets = await page.locator('button:visible, a:visible, input:visible').all()
+  expect(targets.length).toBeGreaterThan(0)
+  for (const target of targets) {
+    const box = (await target.boundingBox())!
+    expect(Math.min(box.width, box.height), await target.evaluate((el) => el.outerHTML)).toBeGreaterThanOrEqual(44)
+  }
+}

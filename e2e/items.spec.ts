@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { inviteCode, joinAs, openMembers, startHousehold } from './helpers.js'
+import { expectTapTargets, inviteCode, joinAs, openMembers, startHousehold } from './helpers.js'
 
 /** Adds through the screens. `section` is a chip, or a name to create. */
 async function addItem(page: Page, name: string, quantity = 1, section?: string) {
@@ -241,7 +241,18 @@ test('remove item', async ({ page }) => {
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: 'Remove item' }).click()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route('**/api/items/*', async (route) => {
+    if (route.request().method() === 'DELETE') await held
+    await route.continue()
+  })
   await dialog.getByRole('button', { name: 'Remove item' }).click()
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  release()
   await expect(page).toHaveURL('/')
   await expect(page.getByText('Nothing here yet')).toBeVisible()
 })
@@ -347,16 +358,9 @@ test('long names and 999 fit at 360 px', async ({ page }) => {
   expect(new Set(boxes.map((box) => box!.y)).size).toBe(1)
   for (const box of boxes) expect(box!.width).toBeLessThan(100)
 
-  // Every target is at least 44px, closed or open.
-  const targets = async () => {
-    for (const target of await page.locator('button:visible, a:visible').all()) {
-      const box = (await target.boundingBox())!
-      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
-    }
-  }
-  await targets()
+  await expectTapTargets(page)
   await number(page, long, 999).click()
-  await targets()
+  await expectTapTargets(page)
   const open = (await page.locator('.tile-open').boundingBox())!
   for (const name of [`Add one: ${long}`, `Remove one: ${long}`]) {
     const box = (await page.getByRole('button', { name }).boundingBox())!
@@ -369,5 +373,28 @@ test('long names and 999 fit at 360 px', async ({ page }) => {
   await tile(page, long).click()
   await expect(page.getByRole('heading', { name: long })).toBeVisible()
   await noScroll()
-  await targets()
+  await expectTapTargets(page)
+})
+
+test('targets of at least 44px on items, item, add and in a dialog', async ({ page }) => {
+  await startHousehold(page)
+  await seed(page, 'Bananas', 6, 'Fruit')
+  await page.request.post('/api/sections', { data: { name: 'Cleaning' } })
+  await page.reload()
+  await expect(tile(page, 'Bananas')).toBeVisible()
+  await expectTapTargets(page)
+
+  await tile(page, 'Bananas').click()
+  await expect(page.getByRole('heading', { name: 'Bananas' })).toBeVisible()
+  await expectTapTargets(page)
+  await page.getByRole('button', { name: 'Move to section' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'New section' }).click()
+  await expectTapTargets(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: 'Remove item' }).click()
+  await expectTapTargets(page)
+
+  await page.goto('/add')
+  await expect(page.getByRole('button', { name: 'Fruit', exact: true })).toBeVisible()
+  await expectTapTargets(page)
 })

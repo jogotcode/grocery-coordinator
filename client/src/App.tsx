@@ -11,19 +11,29 @@ import { SignIn } from './screens/SignIn.js'
 import { SignUp } from './screens/SignUp.js'
 import { StartOrJoin } from './screens/StartOrJoin.js'
 
+/**
+ * An invite that is still waiting comes first. A component, so that the invite is read when the
+ * route is shown: `App` does not render again on navigation.
+ */
+function InviteFirst({ children }: { children: ReactNode }) {
+  const invite = pendingInvitePath()
+  return invite ? <Navigate to={invite} replace /> : children
+}
+
 export function App() {
   const { me, loading } = useSession()
   if (loading) return null
 
-  // Signing up or in ends here too: an invite opened while signed out comes first.
-  const guest = (screen: ReactNode) => (me ? <Navigate to={pendingInvitePath() ?? '/'} replace /> : screen)
+  // Signing up or in ends here too.
+  const guest = (screen: ReactNode) => (me ? <InviteFirst><Navigate to="/" replace /></InviteFirst> : screen)
   const member = (screen: ReactNode) => {
     if (!me) return <Navigate to="/signup" replace />
     return me.household ? screen : <Navigate to="/household" replace />
   }
+  // Also where leaving a household ends up.
   const newcomer = (screen: ReactNode) => {
     if (!me) return <Navigate to="/signup" replace />
-    return me.household ? <Navigate to="/" replace /> : screen
+    return me.household ? <Navigate to="/" replace /> : <InviteFirst>{screen}</InviteFirst>
   }
 
   return (

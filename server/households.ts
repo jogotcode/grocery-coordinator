@@ -1,6 +1,7 @@
 import type { FastifyInstance, RouteShorthandOptions } from 'fastify'
 import { randomInt } from 'node:crypto'
 import { z } from 'zod'
+import { cleanInviteCode } from '../shared/inviteCode.js'
 import type { Me, Member } from '../shared/types.js'
 import { guards } from './auth.js'
 import type { Db } from './db.js'
@@ -9,9 +10,6 @@ import { AppError, nameSchema, parse } from './errors.js'
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
 const newCode = () => Array.from({ length: 6 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('')
-
-/** People type codes in lower case, with spaces or dashes. */
-const cleanCode = (typed: string) => typed.toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 const badCode = () => new AppError(404, 'bad_code', 'That invite code does not match a household.')
 const alreadyIn = () => new AppError(409, 'already_in_household', 'You are already in a household.')
@@ -88,14 +86,14 @@ export async function householdRoutes(app: FastifyInstance, opts: { db: Db; limi
   app.get<{ Params: { code: string } }>('/api/invites/:code', { ...limited, exposeHeadRoute: false }, async (req) => {
     const [household] = await db.query<{ name: string }>(
       'SELECT name FROM households WHERE code = $1',
-      [cleanCode(req.params.code)],
+      [cleanInviteCode(req.params.code)],
     )
     if (!household) throw badCode()
     return { householdName: household.name }
   })
 
   app.post('/api/household/join', { ...limited, onRequest: signedIn }, async (req) => {
-    const code = cleanCode(parse(joinBody, req.body).code)
+    const code = cleanInviteCode(parse(joinBody, req.body).code)
     await db.tx(async (tx) => {
       // Household first, then person: `leave` locks in the same order.
       const [household] = await tx.query<{ id: string }>(

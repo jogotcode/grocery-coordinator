@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import type { Item as ListItem, Section } from '../../../shared/types.js'
 import { api, ApiError } from '../api.js'
@@ -123,12 +123,12 @@ function MoveDialog({ item, sections, save, onClose }: {
   })
 
   return (
-    <Dialog title="Move to section" onClose={onClose}>
+    <Dialog title="Move to section" busy={move.busy} onClose={onClose}>
       <SectionPicker sections={sections} value={choice} onChange={setChoice} />
       <ErrorText>{move.error}</ErrorText>
       <div className="dialog-actions">
         <Button disabled={move.busy} onClick={submit}>Move</Button>
-        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button variant="outline" disabled={move.busy} onClick={onClose}>Cancel</Button>
       </div>
     </Dialog>
   )
@@ -141,17 +141,13 @@ function RemoveDialog({ name, busy, error, onRemove, onClose }: {
   onRemove(): void
   onClose(): void
 }) {
-  const actions = useRef<HTMLDivElement>(null)
-  // The safe choice gets the focus, after the dialog has opened.
-  useEffect(() => actions.current!.querySelector<HTMLButtonElement>('[data-safe]')!.focus(), [])
-
   return (
-    <Dialog title="Remove item" onClose={onClose}>
+    <Dialog title="Remove item" busy={busy} onClose={onClose}>
       <p>Remove {name} from the household?</p>
       <ErrorText>{error}</ErrorText>
-      <div className="dialog-actions" ref={actions}>
+      <div className="dialog-actions">
         <Button disabled={busy} onClick={onRemove}>Remove item</Button>
-        <Button variant="outline" data-safe onClick={onClose}>Cancel</Button>
+        <Button variant="outline" data-safe disabled={busy} onClick={onClose}>Cancel</Button>
       </div>
     </Dialog>
   )
