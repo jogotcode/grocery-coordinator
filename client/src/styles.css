@@ -1,0 +1,196 @@
+/* Colors: #FFFFFF background, #F0F1F3 tiles, #000000 text and buttons,
+   #49586B numbers, #5A5F66 secondary text, #D9DCE0 lines. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #FFFFFF;
+  color: #000000;
+  font-family: Figtree, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+h1, h2, p { margin: 0; }
+h2 { font: 400 20px/1.2 'Tenor Sans', 'Gill Sans', sans-serif; }
+a { color: #000000; }
+a:hover { color: #49586B; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.5; }
+:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+
+.heading { font: 400 30px/1.2 'Tenor Sans', 'Gill Sans', sans-serif; overflow-wrap: anywhere; }
+.lead { margin: 8px 0 24px; color: #5A5F66; }
+.lead-wide { margin-bottom: 28px; }
+.error { margin: 0; color: #000000; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Buttons */
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 50px;
+  flex: none;
+  padding: 0 16px;
+  border: 1px solid #000000;
+  border-radius: 25px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.button-primary, .button-primary:hover { background: #000000; color: #FFFFFF; }
+.button-outline { background: transparent; color: #000000; }
+.button-light { border-color: #FFFFFF; background: #FFFFFF; color: #000000; }
+
+.icon-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 1px solid;
+  border-radius: 22px;
+}
+.icon-back { border: 0; background: transparent; color: #000000; }
+.icon-lined { border-color: #D9DCE0; background: transparent; color: #000000; }
+.icon-filled { border-color: #000000; background: #000000; color: #FFFFFF; }
+.icon-on-dark { border-color: #FFFFFF; background: transparent; color: #FFFFFF; }
+
+.quiet { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: #5A5F66; font-size: 14px; }
+
+/* Fields */
+.fields { display: flex; flex-direction: column; gap: 16px; }
+.fields-spaced { margin-top: 24px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 14px; font-weight: 500; }
+.field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid #D9DCE0;
+  border-radius: 4px;
+  background: transparent;
+  color: #000000;
+}
+.field input::placeholder { color: #5A5F66; }
+
+/* Screens before the household */
+.screen {
+  display: flex;
+  flex-direction: column;
+  max-width: 390px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 24px 20px 0;
+}
+.screen > form:only-child { display: flex; flex: 1; flex-direction: column; }
+.actions { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding: 24px 0; }
+.avocados { display: block; flex: none; align-self: center; width: auto; height: 150px; margin: 36px 0 32px; }
+.back { align-self: flex-start; margin: -8px 0 4px -14px; }
+.card { display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: 4px; }
+.card-tile { background: #F0F1F3; }
+.card-lined { margin: 20px 0 24px; border: 1px solid #D9DCE0; }
+
+/* Shell: tabs under 800px, side menu from 800px */
+.shell { display: flex; flex-direction: column; min-height: 100dvh; }
+.shell main { flex: 1; min-width: 0; padding: 24px 20px; }
+.shell nav {
+  position: sticky;
+  bottom: 0;
+  order: 1;
+  display: flex;
+  border-top: 1px solid #D9DCE0;
+  background: #FFFFFF;
+}
+.shell nav a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  color: #5A5F66;
+  font-size: 14px;
+  text-decoration: none;
+}
+.shell nav a[aria-current] { color: #000000; font-weight: 600; }
+.shell-title { display: none; }
+
+/* Members */
+.count { margin: 6px 0 22px; color: #5A5F66; }
+.members {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.members li { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
+.initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 112px;
+  border-radius: 4px;
+  background: #F0F1F3;
+  font: 400 40px 'Tenor Sans', 'Gill Sans', sans-serif;
+}
+.member-name { font-weight: 500; }
+.member-note { margin-top: 2px; color: #5A5F66; font-size: 13px; }
+.invite { margin-top: 24px; padding: 22px 20px 20px; border-radius: 4px; background: #000000; color: #FFFFFF; }
+.invite h2 { font: 400 14px/1.35 Figtree, system-ui, sans-serif; }
+.invite-code { margin: 10px 0 18px; font: 400 40px/1 'Tenor Sans', 'Gill Sans', sans-serif; letter-spacing: 3px; }
+.invite-actions { display: flex; gap: 10px; }
+.invite .button { flex: 1; height: 46px; border-color: #FFFFFF; border-radius: 23px; font-size: 14px; }
+.invite .button-outline { color: #FFFFFF; }
+.invite :focus-visible { outline-color: #FFFFFF; }
+.account { display: flex; justify-content: space-between; margin: 12px -8px 0; }
+.shell main > .error { margin-top: 12px; }
+
+dialog {
+  width: min(350px, calc(100vw - 40px));
+  padding: 20px;
+  border: 1px solid #D9DCE0;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: #000000;
+}
+dialog::backdrop { background: #000000; opacity: 0.4; }
+dialog p { margin: 12px 0 20px; }
+.dialog-actions { display: flex; flex-direction: column; gap: 10px; }
+
+@media (min-width: 800px) {
+  .screen { justify-content: center; padding-top: 0; }
+  .screen > form:only-child { justify-content: center; }
+  .actions { margin-top: 8px; }
+
+  .shell { flex-direction: row; }
+  .shell nav {
+    position: static;
+    order: 0;
+    flex: 0 0 200px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 32px 20px;
+    border: 0;
+    background: #F0F1F3;
+  }
+  .shell-title {
+    display: block;
+    padding: 0 20px 24px;
+    font: 400 24px/1.35 'Tenor Sans', 'Gill Sans', sans-serif;
+    overflow-wrap: anywhere;
+  }
+  .shell nav a { flex: none; justify-content: flex-start; height: 48px; padding: 0 20px; border-radius: 4px; color: #000000; font-size: 15px; }
+  .shell nav a[aria-current] { background: #000000; color: #FFFFFF; }
+  .shell main { padding: 32px 40px; }
+
+  .members { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px; }
+  .invite, .account { max-width: 420px; }
+  .account { max-width: 436px; }
+}

@@ -1,7 +1,7 @@
 # Grocery Coordinator
 
 A household shares one list of what it needs.
-So far this is the API; the web app is added next.
+Members sign up in the web app, start a household, and invite others with a code or link.
 
 ## Run it
 
@@ -9,10 +9,21 @@ Needs Node 22.12 or newer. No database to install for development.
 
 ```sh
 npm install
-npm run dev        # http://127.0.0.1:3000, data kept in .data/
-npm test
-npm run typecheck
+npm run dev          # API on http://127.0.0.1:3000, data kept in .data/
+npm run dev:client   # in a second terminal: web app on http://localhost:5173
 ```
+
+To try the built app on port 3000 instead, run `npm run build`, then `npm run dev`.
+
+## Checks
+
+```sh
+npm test             # API tests
+npm run typecheck
+npm run build && npm run test:e2e   # browser tests, in the installed Google Chrome
+```
+
+The browser tests start their own server on port 3100 with an empty in-memory database.
 
 ## Production
 

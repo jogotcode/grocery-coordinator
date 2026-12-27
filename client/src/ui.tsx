@@ -1,0 +1,101 @@
+import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { useSession } from './session.js'
+
+type Variant = 'primary' | 'outline' | 'light'
+
+/** For links that look like buttons. */
+export const buttonClass = (variant: Variant) => `button button-${variant}`
+
+export function Button({ variant = 'primary', className = '', type = 'button', ...props }:
+  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+  return <button type={type} className={`${buttonClass(variant)} ${className}`} {...props} />
+}
+
+const ICONS = { plus: 'M4 10 H16 M10 4 V16', minus: 'M4 10 H16', back: 'M12.5 4 L6.5 10 L12.5 16' }
+
+export function IconButton({ label, icon, filled = false, onDark = false, className = '', ...props }:
+  ButtonHTMLAttributes<HTMLButtonElement> & {
+    label: string; icon: keyof typeof ICONS; filled?: boolean; onDark?: boolean
+  }) {
+  const look = icon === 'back' ? 'icon-back' : filled ? 'icon-filled' : onDark ? 'icon-on-dark' : 'icon-lined'
+  return (
+    <button type="button" aria-label={label} className={`icon-button ${look} ${className}`} {...props}>
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+        <path d={ICONS[icon]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  )
+}
+
+export function Field({ label, ...input }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  const id = useId()
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} {...input} />
+    </div>
+  )
+}
+
+export function Heading({ children }: { children: ReactNode }) {
+  return <h1 className="heading">{children}</h1>
+}
+
+export function ErrorText({ children }: { children: ReactNode }) {
+  return children ? <p className="error" role="alert">{children}</p> : null
+}
+
+/** One request at a time: whether it is running, and the sentence to show if it failed. */
+export function useAction() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { busy, error, run }
+}
+
+/** Bottom tabs on a phone, a side menu on a computer. */
+export function Shell({ active, children }: { active: 'items' | 'members'; children: ReactNode }) {
+  const { me } = useSession()
+  const tab = (name: typeof active, to: string, text: string) => (
+    <Link to={to} aria-current={active === name ? 'page' : undefined}>{text}</Link>
+  )
+  return (
+    <div className="shell">
+      <nav aria-label="Main">
+        <div className="shell-title">{me?.household?.name}</div>
+        {tab('items', '/', 'Items')}
+        {tab('members', '/members', 'Members')}
+      </nav>
+      <main>{children}</main>
+    </div>
+  )
+}
+
+export function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose(): void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  // A layout effect, so closing happens while the dialog is still on the page and focus returns.
+  useLayoutEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return (
+    // The close event also follows the effect's own cleanup; only a dialog left closed counts.
+    <dialog ref={ref} aria-labelledby={id} onClose={() => { if (!ref.current?.open) onClose() }}>
+      <h2 id={id}>{title}</h2>
+      {children}
+    </dialog>
+  )
+}
