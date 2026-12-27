@@ -96,22 +96,14 @@ const WORDS: [string, DrawingName][] = [
 ]
 
 /** "Peanut butter" and the like are not butter. */
-const NOT_BUTTER = /\b(peanut|almond|cashew|sunflower|apple|cocoa|shea|cookie|body) butter\b/g
+const NOT_BUTTER = / (\p{L}*nut|almond|cashew|pistachio|pecan|sunflower|seed|apple|cocoa|shea|cookie|body) butter$/u
 
-/** Whole words only, ignoring case and plurals. When two match, the later one names the thing. */
+/** The end of a name says what the thing is: whole words, ignoring case and plurals. */
 export function drawingFor(name: string): DrawingName | null {
   const words = (name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => word.replace(/s$/, ''))
-  const text = ` ${words.join(' ').replace(NOT_BUTTER, '')} `
-  let found: DrawingName | null = null
-  let end = 0
-  for (const [word, drawing] of WORDS) {
-    const at = text.lastIndexOf(` ${word} `)
-    if (at >= 0 && at + word.length > end) {
-      found = drawing
-      end = at + word.length
-    }
-  }
-  return found
+  const text = ` ${words.join(' ')}`
+  if (NOT_BUTTER.test(text)) return null
+  return WORDS.find(([word]) => text.endsWith(` ${word}`))?.[1] ?? null
 }
 
 export function Drawing({ name }: { name: DrawingName }) {

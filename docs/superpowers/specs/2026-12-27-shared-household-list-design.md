@@ -17,7 +17,7 @@ Picked by the owner: web app first, native iPhone/Android app later. So the serv
 - Add an item: name, quantity (starts at 1), section chips, "New section", optional photo.
 - Item screen: picture, name, section, quantity, Change photo, Move to section, Remove item.
 - Pictures: a photo the member adds, else a built-in drawing matched from the name, else the item's first letter on the same tile.
-- Items with no section show last under "Other".
+- Items with no section show last under "No section". A new section cannot take that name.
 - Another member's change appears within 5 seconds while the app is open.
 
 ## Not in this step

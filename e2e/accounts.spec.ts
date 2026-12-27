@@ -21,7 +21,8 @@ test('sign up, start a household, see its code', async ({ page }) => {
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Our home' })).toBeVisible()
-  expect(await page.evaluate('JSON.stringify([localStorage, sessionStorage])')).toBe('[{},{}]')
+  // Only that someone signed in here before; never the token.
+  expect(await page.evaluate('JSON.stringify([localStorage, sessionStorage])')).toBe('[{"signedIn":"yes"},{}]')
 })
 
 test('invite link while signed out ends in the household', async ({ page, browser }) => {
@@ -124,11 +125,13 @@ test('a failure while opening the app can be tried again', async ({ page }) => {
   await expect(page).toHaveURL('/signup')
 })
 
-test('a session that ended returns to signed out', async ({ page, context }) => {
+test('a session that ended leads to sign in, also when the app is opened again', async ({ page, context }) => {
   await startHousehold(page)
   await context.clearCookies()
   await page.getByRole('link', { name: 'Members' }).click()
-  await expect(page).toHaveURL('/signup')
+  await expect(page).toHaveURL('/signin')
+  await page.goto('/')
+  await expect(page).toHaveURL('/signin')
 })
 
 test('copy code and share link say Copied', async ({ page, context }) => {
@@ -242,6 +245,31 @@ test('an invite to another household says to leave first, then comes back', asyn
   expect(await page.evaluate('sessionStorage.length')).toBe(0)
   await page.getByRole('link', { name: 'Members' }).click()
   await expect(page.getByRole('listitem')).toContainText(['Robin', 'Alex'])
+  await other.context.close()
+})
+
+test('signing out drops a waiting invite, so the next account is not offered it', async ({ page, browser }) => {
+  const other = await otherHousehold(browser, 'Beach house')
+  await startHousehold(page)
+  await page.goto(`/join/${other.code}`)
+  await page.getByRole('link', { name: 'Go to Members' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL('/signup')
+  await signUp(page, 'Sam')
+  await expect(page).toHaveURL('/household')
+  await other.context.close()
+})
+
+test('a session that ended keeps a waiting invite', async ({ page, context, browser }) => {
+  const other = await otherHousehold(browser, 'Beach house')
+  await startHousehold(page)
+  await page.goto(`/join/${other.code}`)
+  await page.getByRole('link', { name: 'Go to Members' }).click()
+  await context.clearCookies()
+  await expect(page).toHaveURL('/signin', { timeout: 6000 })
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  await signUp(page, 'Sam')
+  await expect(page).toHaveURL(`/join/${other.code}`)
   await other.context.close()
 })
 

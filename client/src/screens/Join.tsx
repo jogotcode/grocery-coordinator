@@ -3,19 +3,10 @@ import { Link, Navigate, useParams } from 'react-router'
 import { cleanInviteCode } from '../../../shared/inviteCode.js'
 import type { Me } from '../../../shared/types.js'
 import { api, ApiError } from '../api.js'
+import { forgetInvite, keepInvite } from '../invite.js'
 import { useSession } from '../session.js'
 import { Button, buttonClass, ErrorText, Heading, useAction } from '../ui.js'
 import { Avocados } from './Avocados.js'
-
-const PENDING = 'pendingInvite'
-
-/** An invite neither accepted nor declined yet: where to go back to it. */
-export function pendingInvitePath(): string | null {
-  const code = sessionStorage.getItem(PENDING)
-  return code && `/join/${encodeURIComponent(code)}`
-}
-
-const forgetInvite = () => sessionStorage.removeItem(PENDING)
 
 export function Join() {
   const { code = '' } = useParams()
@@ -42,7 +33,7 @@ function Invite({ code }: { code: string }) {
   // Kept until the person joins or declines: through sign-up, a failed lookup, or leaving.
   useEffect(() => {
     if (already || bad) forgetInvite()
-    else sessionStorage.setItem(PENDING, code)
+    else keepInvite(code)
   }, [already, bad, code])
 
   if (already) return <Navigate to="/" replace />

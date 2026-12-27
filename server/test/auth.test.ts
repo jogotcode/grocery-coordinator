@@ -174,7 +174,8 @@ describe('serving the app', () => {
         expect([page.statusCode, page.body], url).toEqual([200, '<p>app</p>'])
       }
       expect((await app.inject({ url: '/app.js' })).body).toBe('run()')
-      for (const [method, url] of [['GET', '/api/nothing'], ['GET', '/api'], ['POST', '/join/ABC234']] as const) {
+      for (const [method, url] of [['GET', '/api/nothing'], ['GET', '/api'], ['GET', '/assets/index-old.js?x=1'],
+        ['POST', '/join/ABC234']] as const) {
         const res = await app.inject({ method, url })
         expect([res.statusCode, res.json().error.code], url).toEqual([404, 'not_found'])
       }

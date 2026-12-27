@@ -1,7 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Me } from '../../shared/types.js'
 import { api, ApiError, onSignedOut } from './api.js'
+import { forgetInvite } from './invite.js'
 import { Button, ErrorText } from './ui.js'
+
+const SIGNED_IN = 'signedIn'
+
+/** Whether someone was signed in here and did not choose to sign out. */
+export const sessionWasLost = () => localStorage.getItem(SIGNED_IN) !== null
 
 interface Session {
   me: Me | null
@@ -29,11 +35,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const asks = useRef(0)
   const shown = useRef(0)
 
+  const show = useCallback((next: Me) => {
+    localStorage.setItem(SIGNED_IN, 'yes')
+    // Only these two: sign-up and sign-in also answer with a token, which the web app must not keep.
+    setState({ user: next.user, household: next.household })
+  }, [])
+
   const setMe = useCallback((next: Me | null) => {
     version.current++
-    // Only these two: sign-up and sign-in also answer with a token, which the web app must not keep.
-    setState(next && { user: next.user, household: next.household })
-  }, [])
+    if (next) show(next)
+    else setState(null)
+  }, [show])
 
   const refresh = useCallback(async () => {
     const asked = version.current
@@ -42,14 +54,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const next = await api<Me>('GET', '/me')
       if (asked !== version.current || order < shown.current) return
       shown.current = order
-      setState({ user: next.user, household: next.household })
+      show(next)
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 401)) throw err
     }
-  }, [])
+  }, [show])
 
   const signOut = useCallback(async () => {
     await api('POST', '/auth/signout')
+    localStorage.removeItem(SIGNED_IN)
+    // The next person to sign in here was not the one invited.
+    forgetInvite()
     setMe(null)
   }, [setMe])
 

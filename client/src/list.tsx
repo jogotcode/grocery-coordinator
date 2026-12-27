@@ -4,21 +4,43 @@ import { api, ApiError } from './api.js'
 import { usePoll } from './poll.js'
 import { useSession } from './session.js'
 
+export const REMOVED = 'This item was removed.'
+
+/** The sentence about a change that did not go through, and when it was shown. */
+export interface Problem {
+  text: string
+  at: number
+}
+
 interface Snapshot {
   data: ListData | null
   loadError: string | null
-  changeError: string | null
+  changeError: Problem | null
 }
+
+/** One item's taps that the server has not answered yet. */
+interface Unanswered {
+  /** The last number known to be right, to go back to if a tap fails. */
+  confirmed: number
+  /** The sum of the taps not sent yet: they wait for the one on its way. */
+  waiting: number
+}
+
+const PROBLEM_MS = 5000
+
+const limit = (quantity: number) => Math.min(999, Math.max(0, quantity))
 
 /**
  * One household's list, shared by the screens so that a change still on its way to the server
  * survives moving between them.
  */
-function createStore(householdId: string, onNoHousehold: () => void) {
+export function createStore(householdId: string, onNoHousehold: () => void) {
   let snapshot: Snapshot = { data: null, loadError: null, changeError: null }
   const listeners = new Set<() => void>()
-  let version = 0 // counts changes, so an older answer cannot undo them
-  let pending = 0 // changes not yet answered
+  const unanswered = new Map<string, Unanswered>()
+  let clock = 0 // counts changes, to tell which lists were asked for before them
+  let reloadedAt = 0
+  const settledAt = new Map<string, number>() // when each item's last tap was answered
   let asked = 0
   let applied = 0
 
@@ -27,32 +49,72 @@ function createStore(householdId: string, onNoHousehold: () => void) {
     listeners.forEach((listener) => listener())
   }
 
-  /** Adds `delta` to one item and returns how much it really moved, within 0 to 999. */
-  function shift(id: string, delta: number): number {
-    const item = snapshot.data?.items.find((one) => one.id === id)
-    if (!item) return 0
-    const quantity = Math.min(999, Math.max(0, item.quantity + delta))
-    const moved = quantity - item.quantity
-    if (moved) {
-      const items = snapshot.data!.items.map((one): Item => (one.id === id ? { ...one, quantity } : one))
-      set({ data: { ...snapshot.data!, items } })
-    }
-    return moved
+  const quantityOf = (id: string) => snapshot.data?.items.find((one) => one.id === id)?.quantity
+
+  function show(id: string, quantity: number) {
+    if (!snapshot.data) return
+    const items = snapshot.data.items.map((one): Item => (one.id === id ? { ...one, quantity } : one))
+    set({ data: { ...snapshot.data, items } })
+  }
+
+  const complain = (text: string) => set({ changeError: { text, at: Date.now() } })
+
+  /** A failed tap and the list can both notice; it is said once. */
+  function removed() {
+    if (snapshot.changeError?.text !== REMOVED) complain(REMOVED)
+  }
+
+  /** The server answers again, so a problem can go once there was time to read it. */
+  function clearProblem() {
+    const problem = snapshot.changeError
+    if (!problem) return
+    setTimeout(() => {
+      if (snapshot.changeError === problem) set({ changeError: null })
+    }, Math.max(0, problem.at + PROBLEM_MS - Date.now()))
   }
 
   async function load() {
-    const from = version
+    const from = clock
     const order = ++asked
     try {
       const data = await api<ListData>('GET', '/list')
-      if (from !== version || pending > 0 || order < applied) return
+      clearProblem()
+      if (from < reloadedAt || order < applied) return
       applied = order
-      set({ data, loadError: null })
+      // This list may or may not count a tap that was unanswered when it was asked for.
+      const items = data.items.map((item): Item => {
+        const ours = unanswered.has(item.id) || (settledAt.get(item.id) ?? 0) > from
+        return ours ? { ...item, quantity: quantityOf(item.id) ?? item.quantity } : item
+      })
+      set({ data: { ...data, items }, loadError: null })
     } catch (err) {
       if (err instanceof ApiError && err.code === 'no_household') onNoHousehold()
       // Once the list is on screen, a failed check stays quiet and the next one tries again.
       else if (snapshot.data === null) set({ loadError: (err as Error).message })
     }
+  }
+
+  /** Sends one item's taps, one request at a time, so that they reach the server in order. */
+  async function send(id: string, taps: Unanswered) {
+    try {
+      while (taps.waiting !== 0) {
+        const delta = taps.waiting
+        taps.waiting = 0
+        taps.confirmed = (await api<Item>('POST', `/items/${id}/adjust`, { delta })).quantity
+        const quantity = limit(taps.confirmed + taps.waiting)
+        taps.waiting = quantity - taps.confirmed
+        show(id, quantity)
+      }
+    } catch (err) {
+      // Taps still waiting are taken back too: the sentence is about all of them.
+      show(id, taps.confirmed)
+      if (err instanceof ApiError && err.status === 404) removed()
+      else complain((err as Error).message)
+    }
+    unanswered.delete(id)
+    settledAt.set(id, ++clock)
+    // The server has the true number, also when only its answer was lost.
+    void load()
   }
 
   return {
@@ -64,27 +126,27 @@ function createStore(householdId: string, onNoHousehold: () => void) {
     },
     snapshot: () => snapshot,
     dismiss: () => set({ changeError: null }),
+    /** An item went while it was being changed here. */
+    removed,
     /** After something else was changed on the server. */
     reload() {
-      version++
+      reloadedAt = ++clock
       return load()
     },
     adjust(id: string, delta: number) {
-      const moved = shift(id, delta)
-      if (!moved) return
-      version++
-      pending++
-      set({ changeError: null })
-      api('POST', `/items/${id}/adjust`, { delta: moved })
-        .catch((err: ApiError) => {
-          shift(id, -moved)
-          set({ changeError: err.status === 404 ? 'This item was removed.' : err.message })
-        })
-        .finally(() => {
-          version++
-          // With everything answered, the server has the true numbers.
-          if (--pending === 0) void load()
-        })
+      const before = quantityOf(id)
+      if (before === undefined) return
+      const quantity = limit(before + delta)
+      if (quantity === before) return
+      show(id, quantity)
+      const taps = unanswered.get(id)
+      if (taps) {
+        taps.waiting += quantity - before
+      } else {
+        const first = { confirmed: before, waiting: quantity - before }
+        unanswered.set(id, first)
+        void send(id, first)
+      }
     },
   }
 }
@@ -93,9 +155,13 @@ let current: ReturnType<typeof createStore> | null = null
 
 export function useList(): {
   data: ListData | null
+  /** Why there is no list to show. */
   error: string | null
+  /** The last change that failed, for `Shell` to show. */
+  problem: Problem | null
   adjust(id: string, delta: number): void
   reload(): Promise<void>
+  removed(): void
 } {
   const { me, refresh } = useSession()
   const householdId = me!.household!.id
@@ -109,5 +175,8 @@ export function useList(): {
   usePoll(useCallback(() => void store.load(), [store]))
   // A failed change has been seen once its screen is left.
   useEffect(() => store.dismiss, [store])
-  return { data, error: changeError ?? loadError, adjust: store.adjust, reload: store.reload }
+  return {
+    data, error: loadError, problem: changeError,
+    adjust: store.adjust, reload: store.reload, removed: store.removed,
+  }
 }

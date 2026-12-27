@@ -48,7 +48,7 @@ test('add an item in a new section and see it in the grid', async ({ page }) => 
   await expect(number(page, 'Bananas', 3)).toBeVisible()
 
   await addItem(page, 'Rice')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Fruit', 'Other'])
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Fruit', 'No section'])
   await expect(tile(page, 'Rice').locator('.letter')).toHaveText('R')
 })
 
@@ -135,6 +135,141 @@ test('a change that fails is taken back with a sentence', async ({ page }) => {
   await page.getByRole('button', { name: 'Add one: Bananas' }).click()
   await expect(page.getByRole('alert')).toHaveText('Could not reach the server. Check your connection and try again.')
   await expect(page.getByTestId('open-quantity')).toHaveText('2')
+})
+
+const unreachable = 'Could not reach the server. Check your connection and try again.'
+
+test('a tap that is never answered does not freeze the list', async ({ page }) => {
+  await startHousehold(page)
+  await seed(page, 'Bananas', 2)
+  const eggs = await seed(page, 'Eggs', 5)
+  await page.reload()
+  await number(page, 'Bananas', 2).click()
+  // The server applies the tap, but its answer is lost.
+  let taps = 0
+  await page.route('**/api/items/*/adjust', async (route) => {
+    taps++
+    await route.fetch()
+  })
+  await page.getByRole('button', { name: 'Add one: Bananas' }).click()
+  await expect(page.getByTestId('open-quantity')).toHaveText('3')
+  await page.request.post(`/api/items/${eggs}/adjust`, { data: { delta: 2 } })
+  await expect(number(page, 'Eggs', 7)).toBeVisible({ timeout: 6000 })
+
+  await expect(page.getByRole('alert')).toHaveText(unreachable, { timeout: 12_000 })
+  await expect(page.getByTestId('open-quantity')).toHaveText('3')
+  expect(taps).toBe(1)
+})
+
+for (const [layout, size] of [
+  ['a phone', { width: 390, height: 844 }], ['a computer', { width: 1280, height: 720 }],
+] as const) {
+  test(`a failed tap low in the list says so in view on ${layout}, then clears`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await startHousehold(page)
+    for (let n = 1; n <= 21; n++) await seed(page, `Item ${n}`, 2, `Section ${Math.ceil(n / 3)}`)
+    await page.reload()
+    await page.route('**/api/items/*/adjust', (route) => route.abort())
+    await number(page, 'Item 13', 2).click()
+    await page.getByRole('button', { name: 'Add one: Item 13' }).click()
+    const alert = page.getByRole('alert')
+    await expect(alert).toHaveText(unreachable)
+    expect(await page.evaluate('scrollY')).toBeGreaterThan(0)
+    await expect(alert).toBeInViewport({ ratio: 1 })
+    const box = (await alert.boundingBox())!
+    if (layout === 'a phone') {
+      const tabs = (await page.getByRole('navigation').boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual(tabs.y)
+    }
+    expect(box.y).toBeGreaterThan(size.height / 2)
+    // Nor does it cover the tile it is about, wherever that is on the screen.
+    const open = page.locator('.tile-open')
+    await page.evaluate(`scrollBy(0, document.querySelector('.tile-open').getBoundingClientRect().bottom - innerHeight + 60)`)
+    await page.getByRole('button', { name: 'Add one: Item 13' }).evaluate((el: { click(): void }) => el.click())
+    await expect(async () => {
+      const [tile, message] = await Promise.all([open.boundingBox(), alert.boundingBox()])
+      expect(tile!.y + tile!.height).toBeLessThanOrEqual(message!.y)
+    }).toPass({ timeout: 3000 })
+    await page.waitForTimeout(4000)
+    await expect(alert).toBeVisible()
+    await expect(alert).toHaveCount(0, { timeout: 6000 })
+  })
+}
+
+test('an item removed elsewhere while its tile is open says so and moves the focus', async ({ page }) => {
+  await startHousehold(page)
+  const id = await seed(page, 'Bananas', 2, 'Fruit')
+  await seed(page, 'Lemons', 1, 'Fruit')
+  for (const heading of ['Household items', 'Fruit']) {
+    const gone = heading === 'Fruit' ? (await seed(page, 'Bananas', 2, 'Fruit')) : id
+    await page.goto('/')
+    if (heading === 'Fruit') await page.getByRole('link', { name: 'Fruit', exact: true }).click()
+    await number(page, 'Bananas', 2).click()
+    await expect(page.getByRole('button', { name: 'Add one: Bananas' })).toBeFocused()
+    await page.request.delete(`/api/items/${gone}`)
+    await expect(page.getByRole('alert')).toHaveText('This item was removed.', { timeout: 6000 })
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeFocused()
+  }
+})
+
+test('a tile whose item moved to another section is not called removed', async ({ page }) => {
+  await startHousehold(page)
+  const id = await seed(page, 'Bananas', 2, 'Fruit')
+  await page.reload()
+  await page.getByRole('link', { name: 'Fruit', exact: true }).click()
+  await number(page, 'Bananas', 2).click()
+  await page.request.patch(`/api/items/${id}`, { data: { sectionId: null } })
+  await expect(page.getByRole('heading', { level: 1, name: 'Fruit' })).toBeFocused({ timeout: 6000 })
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('a new section cannot be called "No section"', async ({ page }) => {
+  await startHousehold(page)
+  let asked = 0
+  await page.route('**/api/sections', (route) => { asked++; return route.continue() })
+  await page.goto('/add')
+  await page.getByLabel('Item', { exact: true }).fill('Rice')
+  await page.getByRole('button', { name: 'New section' }).click()
+  await page.getByLabel('Section name').fill('no Section')
+  await page.getByRole('button', { name: 'Add to household' }).click()
+  await expect(page.getByRole('alert'))
+    .toHaveText('Items without a section are already under "No section". Choose another name.')
+  expect(asked).toBe(0)
+})
+
+test('back leads to the items when there is nothing before', async ({ page }) => {
+  await startHousehold(page)
+  const id = await seed(page, 'Bananas', 2)
+  const start = async (path: string) => {
+    const fresh = await page.context().newPage()
+    await fresh.goto(path)
+    return fresh
+  }
+  const item = await start(`/item/${id}`)
+  await item.getByRole('button', { name: 'Back to items' }).click()
+  await expect(number(item, 'Bananas', 2)).toBeVisible()
+
+  // The add screen was opened directly, and gives way to the item when its photo fails.
+  const add = await start('/add')
+  await add.route('**/api/items/*/photo', (route) => route.abort())
+  await add.getByLabel('Item', { exact: true }).fill('Rice')
+  await add.locator('input[type=file]').setInputFiles({
+    name: 'a.png', mimeType: 'image/png', buffer: await picture(add, 30, 30, 'image/png'),
+  })
+  await expect(add.getByRole('img', { name: 'Chosen photo' })).toBeVisible()
+  await add.getByRole('button', { name: 'Add to household' }).click()
+  await expect(add.getByRole('heading', { name: 'Rice' })).toBeVisible()
+  await add.getByRole('button', { name: 'Back to items' }).click()
+  await expect(number(add, 'Rice', 1)).toBeVisible()
+})
+
+test('fields do not make an iPhone zoom, nor taps wait for a second one', async ({ page }) => {
+  await startHousehold(page)
+  await page.goto('/add')
+  await expect(page.getByLabel('Item', { exact: true })).toHaveCSS('font-size', '16px')
+  await expect(page.getByRole('button', { name: 'One more' })).toHaveCSS('touch-action', 'manipulation')
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Members' })).toHaveCSS('touch-action', 'manipulation')
 })
 
 test("two people see each other's changes", async ({ page, browser }) => {
@@ -227,7 +362,7 @@ test('move to section', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Move', exact: true }).click()
   await expect(dialog).toBeHidden()
   await page.getByRole('button', { name: 'Back to items' }).click()
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Fruit', 'Snacks', 'Other'])
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Fruit', 'Snacks', 'No section'])
 })
 
 test('remove item', async ({ page }) => {
@@ -340,6 +475,25 @@ test('a photo that fails to upload while adding does not add the item twice', as
   await expect(page.getByRole('alert')).toContainText('The item was added, but not its photo.')
   await expect(page.getByRole('heading', { name: 'Bananas' })).toBeVisible()
   expect((await (await page.request.get('/api/list')).json()).items).toHaveLength(1)
+})
+
+test('the list passes under the tabs, not over them', async ({ page }) => {
+  await startHousehold(page)
+  for (let n = 1; n <= 21; n++) await seed(page, `Item ${n}`, 2)
+  await page.reload()
+  await expect(number(page, 'Item 21', 2)).toBeVisible()
+  const over = await page.evaluate(`(() => {
+    const nav = document.querySelector('nav')
+    const { top, bottom } = nav.getBoundingClientRect()
+    let over = 0
+    for (let from = 0; from < 150; from += 10) {
+      scrollTo(0, from)
+      for (let x = 5; x < innerWidth; x += 10) for (let y = top + 2; y < bottom; y += 6)
+        if (!nav.contains(document.elementFromPoint(x, y))) over++
+    }
+    return over
+  })()`)
+  expect(over).toBe(0)
 })
 
 test('long names and 999 fit at 360 px', async ({ page }) => {

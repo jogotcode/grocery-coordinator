@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
+import { isNoSection, NO_SECTION_TAKEN } from '../shared/noSection.js'
 import type { Section } from '../shared/types.js'
 import { guards } from './auth.js'
 import type { Db } from './db.js'
@@ -22,7 +23,9 @@ export async function checkSection(db: Db, householdId: string, sectionId: strin
   if (!section) throw notFound()
 }
 
-const createBody = z.object({ name: nameSchema('The section name', 40) }, 'Enter a section name.')
+const createBody = z.object({
+  name: nameSchema('The section name', 40).refine((name) => !isNoSection(name), NO_SECTION_TAKEN),
+}, 'Enter a section name.')
 
 export async function sectionRoutes(app: FastifyInstance, opts: { db: Db }) {
   const { db } = opts

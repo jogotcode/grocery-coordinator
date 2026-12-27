@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
-import { useSession } from './session.js'
+import { pendingInvitePath } from './invite.js'
+import { sessionWasLost, useSession } from './session.js'
 import { AddItem } from './screens/AddItem.js'
 import { Item } from './screens/Item.js'
 import { Items } from './screens/Items.js'
-import { Join, pendingInvitePath } from './screens/Join.js'
+import { Join } from './screens/Join.js'
 import { Members } from './screens/Members.js'
 import { Section } from './screens/Section.js'
 import { SignIn } from './screens/SignIn.js'
@@ -24,15 +25,16 @@ export function App() {
   const { me, loading } = useSession()
   if (loading) return null
 
+  const door = <Navigate to={sessionWasLost() ? '/signin' : '/signup'} replace />
   // Signing up or in ends here too.
   const guest = (screen: ReactNode) => (me ? <InviteFirst><Navigate to="/" replace /></InviteFirst> : screen)
   const member = (screen: ReactNode) => {
-    if (!me) return <Navigate to="/signup" replace />
+    if (!me) return door
     return me.household ? screen : <Navigate to="/household" replace />
   }
   // Also where leaving a household ends up.
   const newcomer = (screen: ReactNode) => {
-    if (!me) return <Navigate to="/signup" replace />
+    if (!me) return door
     return me.household ? <Navigate to="/" replace /> : <InviteFirst>{screen}</InviteFirst>
   }
 

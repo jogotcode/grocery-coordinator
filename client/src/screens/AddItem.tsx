@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import type { Item } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { PhotoButton } from '../components/PhotoButton.js'
@@ -7,12 +7,12 @@ import { chosenSectionId, SectionPicker, type SectionChoice } from '../component
 import { Stepper } from '../components/Stepper.js'
 import { useList } from '../list.js'
 import { ItemPicture } from '../pictures.js'
-import { Button, ErrorText, Field, Heading, IconButton, Shell, useAction } from '../ui.js'
+import { Button, ErrorText, Field, Heading, IconButton, Shell, useAction, useBack } from '../ui.js'
 
 export function AddItem() {
-  const { data, error, reload } = useList()
+  const { data, error, problem, reload } = useList()
   const navigate = useNavigate()
-  const location = useLocation()
+  const back = useBack()
   const [params] = useSearchParams()
   const from = params.get('section')
   const adding = useAction()
@@ -34,8 +34,6 @@ export function AddItem() {
   // A section in the address that this household does not have counts as none.
   const unknown = data !== null && choice.selected !== 'new' && !sections.some((one) => one.id === choice.selected)
   const shown = unknown ? { ...choice, selected: null } : choice
-
-  const back = () => (location.key === 'default' ? navigate('/', { replace: true }) : navigate(-1))
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -61,7 +59,7 @@ export function AddItem() {
   }
 
   return (
-    <Shell active="items" focused>
+    <Shell active="items" focused problem={problem}>
       <form className="add" noValidate onSubmit={submit}>
         <IconButton className="back" label="Back to items" icon="back" onClick={back} />
         <Heading>Add an item</Heading>

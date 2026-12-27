@@ -1,32 +1,33 @@
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { SectionGrid, useOpenTile } from '../components/SectionGrid.js'
+import { NO_SECTION } from '../../../shared/noSection.js'
+import { addLabel, SectionGrid, useOpenTile } from '../components/SectionGrid.js'
 import { useList } from '../list.js'
 import { ErrorText, Heading, Icon, IconButton, Shell } from '../ui.js'
 
 export function Section() {
   const { id = '' } = useParams()
-  const { data, error, adjust } = useList()
-  const tiles = useOpenTile()
+  const { data, error, problem, adjust, removed } = useList()
   const navigate = useNavigate()
 
   const section = data?.sections.find((one) => one.id === id)
-  if (data && !section && id !== 'other') return <Navigate to="/" replace />
-
-  const name = id === 'other' ? 'Other' : section?.name
-  const items = data?.items.filter((item) => id === 'other'
+  const name = id === 'none' ? NO_SECTION : section?.name
+  const items = data?.items.filter((item) => id === 'none'
     ? !data.sections.some((one) => one.id === item.sectionId)
     : item.sectionId === id) ?? []
+  const tiles = useOpenTile(data?.items, data && items, removed)
+  if (data && !section && id !== 'none') return <Navigate to="/" replace />
+
   const addTo = section ? `/add?section=${section.id}` : '/add'
 
   return (
-    <Shell active="items">
+    <Shell active="items" problem={problem}>
       <IconButton className="back" label="Back to all items" icon="back" onClick={() => navigate('/')} />
       <ErrorText>{error}</ErrorText>
       {data && name && (
         <>
           <div className="title-row title-row-section">
             <Heading>{name}</Heading>
-            <Link className="icon-button icon-filled" to={addTo} aria-label={`Add to ${name}`}>
+            <Link className="icon-button icon-filled" to={addTo} aria-label={addLabel(name)}>
               <Icon name="plus" />
             </Link>
           </div>

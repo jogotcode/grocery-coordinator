@@ -64,7 +64,8 @@ export async function buildApp(opts: {
 
   app.setNotFoundHandler((req, reply) => {
     const path = req.url.split('?')[0]!
-    const isPage = req.method === 'GET' && path !== '/api' && !path.startsWith('/api/')
+    // A page in place of a script from an older build would fail in a way nobody can read.
+    const isPage = req.method === 'GET' && path !== '/api' && !/^\/(api|assets)\//.test(path)
     if (clientDir && isPage) return reply.sendFile('index.html')
     return sendError(reply, notFound())
   })

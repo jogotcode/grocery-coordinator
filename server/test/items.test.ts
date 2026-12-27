@@ -52,6 +52,17 @@ describe('items', () => {
     expect((await call(t.app, other.token, 'POST', '/api/sections', { name: 'fruit' })).statusCode).toBe(201)
   })
 
+  it('refuses a section called "No section", ignoring case', async () => {
+    const a = await founder(t.app)
+    for (const name of ['No section', ' NO  SECTION ']) {
+      const res = await call(t.app, a.token, 'POST', '/api/sections', { name })
+      expect([res.statusCode, res.json().error], name).toEqual([400, {
+        code: 'invalid', message: 'Items without a section are already under "No section". Choose another name.',
+      }])
+    }
+    expect((await list(a.token)).sections).toEqual([])
+  })
+
   it('refuses out-of-range names, quantities and deltas', async () => {
     const a = await founder(t.app)
     const item = await addItem(t.app, a.token)
@@ -149,7 +160,12 @@ describe('photos', () => {
       expect(got.rawPayload).toEqual(bytes)
       expect(got.headers['content-type']).toBe(type)
       expect(got.headers['x-content-type-options']).toBe('nosniff')
-      expect(got.headers['cache-control']).toBe('private')
+      expect(got.headers['cache-control']).toBe('private, max-age=31536000, immutable')
+    }
+    // Only the address that names the current version may be kept.
+    for (const url of [urls[0]!, urls[2]!.split('?')[0]!, `${urls[2]!}9`]) {
+      const got = await t.app.inject({ url, cookies: { session: a.token } })
+      expect(got.headers['cache-control'], url).toBe('private, no-cache')
     }
     expect(new Set(urls).size).toBe(3)
     expect((await list(a.token)).items[0]!.photoUrl).toBe(urls[2])

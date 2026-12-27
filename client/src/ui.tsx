@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import type { Problem } from './list.js'
 import { useSession } from './session.js'
 
 type Variant = 'primary' | 'outline' | 'light'
@@ -45,7 +46,8 @@ export function Field({ label, ...input }: InputHTMLAttributes<HTMLInputElement>
 }
 
 export function Heading({ children }: { children: ReactNode }) {
-  return <h1 className="heading">{children}</h1>
+  // Focusable from code, for when what had the focus is gone.
+  return <h1 className="heading" tabIndex={-1}>{children}</h1>
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {
@@ -70,10 +72,24 @@ export function useAction() {
   return { busy, error, run }
 }
 
-/** Bottom tabs on a phone, a side menu on a computer. A focused screen has no tabs on a phone. */
-export function Shell({ active, focused = false, children }:
-  { active: 'items' | 'members'; focused?: boolean; children: ReactNode }) {
+/** Back to the screen before this one, or to the items when this was the first one opened here. */
+export function useBack() {
+  const navigate = useNavigate()
+  // The router numbers its history entries; the location's own key does not survive a replace.
+  return () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/', { replace: true }))
+}
+
+/**
+ * Bottom tabs on a phone, a side menu on a computer. A focused screen has no tabs on a phone.
+ * `problem` stays in view above the tabs, however far the list is scrolled.
+ */
+export function Shell({ active, focused = false, problem, children }:
+  { active: 'items' | 'members'; focused?: boolean; problem?: Problem | null; children: ReactNode }) {
   const { me } = useSession()
+  useEffect(() => {
+    // The tile that was tapped stays clear of the message about it.
+    if (problem) document.querySelector('.tile-open')?.scrollIntoView({ block: 'nearest' })
+  }, [problem])
   const tab = (name: typeof active, to: string, text: string) => (
     <Link to={to} aria-current={active === name ? 'page' : undefined}>{text}</Link>
   )
@@ -84,7 +100,11 @@ export function Shell({ active, focused = false, children }:
         {tab('items', '/', 'Items')}
         {tab('members', '/members', 'Members')}
       </nav>
-      <main>{children}</main>
+      <main>
+        {children}
+        {/* The key makes a screen reader say the same sentence again when it happens again. */}
+        {problem && <p key={problem.at} className="problem" role="alert">{problem.text}</p>}
+      </main>
     </div>
   )
 }

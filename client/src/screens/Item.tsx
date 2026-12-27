@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
+import { NO_SECTION } from '../../../shared/noSection.js'
 import type { Item as ListItem, Section } from '../../../shared/types.js'
 import { api, ApiError } from '../api.js'
 import { PhotoButton } from '../components/PhotoButton.js'
 import { chosenSectionId, SectionPicker, type SectionChoice } from '../components/SectionPicker.js'
 import { Stepper } from '../components/Stepper.js'
-import { useList } from '../list.js'
+import { REMOVED, useList } from '../list.js'
 import { ItemPicture } from '../pictures.js'
-import { Button, buttonClass, Dialog, ErrorText, Heading, IconButton, Shell, useAction } from '../ui.js'
+import { Button, buttonClass, Dialog, ErrorText, Heading, IconButton, Shell, useAction, useBack } from '../ui.js'
 
 export function Item() {
   const { id = '' } = useParams()
@@ -15,8 +16,8 @@ export function Item() {
 }
 
 function Details({ id }: { id: string }) {
-  const { data, error, adjust, reload } = useList()
-  const navigate = useNavigate()
+  const { data, error, problem, adjust, reload } = useList()
+  const back = useBack()
   const location = useLocation()
   const photo = useAction()
   const removal = useAction()
@@ -25,9 +26,6 @@ function Details({ id }: { id: string }) {
   const item = data?.items.find((one) => one.id === id)
   // Set by the add screen when the item was saved but its photo was not.
   const notice = (location.state as { notice?: string } | null)?.notice
-
-  // Back to where this was opened from; a link opened directly has nowhere to go back to.
-  const back = () => (location.key === 'default' ? navigate('/', { replace: true }) : navigate(-1))
 
   /** Saves, then shows what the server now holds, including that the item is gone. */
   async function save(request: () => Promise<unknown>) {
@@ -55,7 +53,7 @@ function Details({ id }: { id: string }) {
       <Shell active="items" focused>
         {data && !leaving && (
           <div className="empty">
-            <p role="status">This item was removed.</p>
+            <p role="status">{REMOVED}</p>
             <Link className={buttonClass('primary')} to="/">Back to items</Link>
           </div>
         )}
@@ -72,7 +70,7 @@ function Details({ id }: { id: string }) {
   const section = data!.sections.find((one) => one.id === item.sectionId)
 
   return (
-    <Shell active="items" focused>
+    <Shell active="items" focused problem={problem}>
       <div className="item">
         <div className={item.photoUrl ? 'item-top has-photo' : 'item-top'}>
           <IconButton className="item-back" label="Back to items" icon="back" onClick={back} />
@@ -87,12 +85,12 @@ function Details({ id }: { id: string }) {
         <div className="item-row">
           <div className="item-title">
             <Heading>{item.name}</Heading>
-            <div className="item-section">{section?.name ?? 'No section'}</div>
+            <div className="item-section">{section?.name ?? NO_SECTION}</div>
           </div>
           <Stepper quantity={item.quantity} onStep={(delta) => adjust(id, delta)}
             minusLabel={`Remove one: ${item.name}`} plusLabel={`Add one: ${item.name}`} />
         </div>
-        <ErrorText>{photo.error || (item.photoUrl ? null : notice) || error}</ErrorText>
+        <ErrorText>{photo.error || (item.photoUrl ? null : notice)}</ErrorText>
         <div className="item-actions">
           <Button variant="outline" onClick={() => setDialog('move')}>Move to section</Button>
           <Button variant="outline" onClick={() => setDialog('remove')}>Remove item</Button>

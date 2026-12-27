@@ -1,3 +1,4 @@
+import { isNoSection, NO_SECTION, NO_SECTION_TAKEN } from '../../../shared/noSection.js'
 import type { Section } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { Field } from '../ui.js'
@@ -11,6 +12,7 @@ export interface SectionChoice {
 /** The id to file an item under, creating the new section first if that was chosen. */
 export async function chosenSectionId({ selected, newName }: SectionChoice): Promise<string | null> {
   if (selected !== 'new') return selected
+  if (isNoSection(newName)) throw new Error(NO_SECTION_TAKEN)
   return (await api<Section>('POST', '/sections', { name: newName })).id
 }
 
@@ -30,7 +32,7 @@ export function SectionPicker({ sections, value, onChange }: {
       <legend>Section</legend>
       <div className="chips">
         {sections.map((section) => chip(section.id, section.name))}
-        {chip(null, 'No section')}
+        {chip(null, NO_SECTION)}
         {chip('new', 'New section')}
       </div>
       {value.selected === 'new' && (

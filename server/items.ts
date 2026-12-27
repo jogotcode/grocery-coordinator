@@ -127,17 +127,19 @@ export async function itemRoutes(app: FastifyInstance, opts: { db: Db }) {
     return reply.code(204).send()
   })
 
-  app.get<ById>('/api/items/:id/photo', member, async (req, reply) => {
-    const [photo] = await db.query<{ content_type: string; bytes: Uint8Array }>(
-      `SELECT p.content_type, p.bytes FROM item_photos p JOIN items i ON i.id = p.item_id
+  app.get<ById & { Querystring: { v?: string } }>('/api/items/:id/photo', member, async (req, reply) => {
+    const [photo] = await db.query<{ content_type: string; bytes: Uint8Array; version: number }>(
+      `SELECT p.content_type, p.bytes, p.version FROM item_photos p JOIN items i ON i.id = p.item_id
        WHERE i.id = $1 AND i.household_id = $2`,
       [checkId(req.params.id), req.householdId],
     )
     if (!photo) throw notFound()
+    // A new photo gets a new address. Any other address may show something else next time.
+    const isCurrent = req.query.v === String(photo.version)
     return reply
       .type(photo.content_type)
       .header('x-content-type-options', 'nosniff')
-      .header('cache-control', 'private')
+      .header('cache-control', isCurrent ? 'private, max-age=31536000, immutable' : 'private, no-cache')
       .send(Buffer.from(photo.bytes))
   })
 

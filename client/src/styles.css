@@ -18,6 +18,8 @@ a { color: #000000; }
 a:hover { color: #49586B; }
 button, input { font: inherit; }
 button { cursor: pointer; }
+/* No waiting for a second tap, so fast taps on plus do not zoom. */
+button, a { touch-action: manipulation; }
 button:disabled { cursor: default; opacity: 0.5; }
 :focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 
@@ -81,6 +83,7 @@ a.quiet:hover { color: #000000; }
   border-radius: 4px;
   background: transparent;
   color: #000000;
+  font-size: 16px; /* iOS zooms in on anything smaller */
 }
 .field input::placeholder { color: #5A5F66; }
 
@@ -108,6 +111,7 @@ a.quiet:hover { color: #000000; }
 .shell main { flex: 1; min-width: 0; padding: 24px 20px; }
 .shell nav {
   position: sticky;
+  z-index: 1; /* over the tiles, which come later in the page */
   bottom: 0;
   order: 1;
   display: flex;
@@ -126,6 +130,18 @@ a.quiet:hover { color: #000000; }
 }
 .shell nav a[aria-current] { color: #000000; font-weight: 600; }
 .shell-title { display: none; }
+/* Just above the tabs while the page scrolls under it. */
+.problem {
+  position: sticky;
+  bottom: 69px;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #000000;
+  border-radius: 4px;
+  background: #FFFFFF;
+}
+/* The room the message and the tabs take, for scrolling the open tile clear of them. */
+.tile-open { scroll-margin-bottom: 150px; }
 
 /* Members */
 .count { margin: 6px 0 22px; color: #5A5F66; }
@@ -272,6 +288,7 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 
 @media (max-width: 799px) {
   .shell-focused nav { display: none; }
+  .shell-focused .problem { bottom: 12px; }
 }
 
 @media (min-width: 800px) {
@@ -299,6 +316,8 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
   .shell nav a { flex: none; justify-content: flex-start; height: 48px; padding: 0 20px; border-radius: 4px; color: #000000; font-size: 15px; }
   .shell nav a[aria-current] { background: #000000; color: #FFFFFF; }
   .shell main { padding: 32px 40px; }
+  .problem { bottom: 24px; width: fit-content; }
+  .tile-open { scroll-margin-bottom: 80px; }
 
   .phone-only { display: none; }
   .computer-only { display: flex; }
