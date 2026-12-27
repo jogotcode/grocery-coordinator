@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Member } from '../../../shared/types.js'
 import { api } from '../api.js'
+import { usePoll } from '../poll.js'
 import { useSession } from '../session.js'
 import { Button, Dialog, ErrorText, Heading, Shell, useAction } from '../ui.js'
 
@@ -17,11 +18,9 @@ export function Members() {
   const [asking, setAsking] = useState(false)
   const timer = useRef<number>(undefined)
 
-  useEffect(() => {
-    // If this fails, the members already known stay on screen.
-    refresh().catch(() => {})
-    return () => clearTimeout(timer.current)
-  }, [refresh])
+  // If a check fails, the members already known stay on screen.
+  usePoll(useCallback(() => void refresh().catch(() => {}), [refresh]))
+  useEffect(() => () => clearTimeout(timer.current), [])
 
   const household = me!.household!
   const { members, code } = household

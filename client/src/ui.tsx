@@ -14,6 +14,14 @@ export function Button({ variant = 'primary', className = '', type = 'button', .
 
 const ICONS = { plus: 'M4 10 H16 M10 4 V16', minus: 'M4 10 H16', back: 'M12.5 4 L6.5 10 L12.5 16' }
 
+export function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+      <path d={ICONS[name]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export function IconButton({ label, icon, filled = false, onDark = false, className = '', ...props }:
   ButtonHTMLAttributes<HTMLButtonElement> & {
     label: string; icon: keyof typeof ICONS; filled?: boolean; onDark?: boolean
@@ -21,9 +29,7 @@ export function IconButton({ label, icon, filled = false, onDark = false, classN
   const look = icon === 'back' ? 'icon-back' : filled ? 'icon-filled' : onDark ? 'icon-on-dark' : 'icon-lined'
   return (
     <button type="button" aria-label={label} className={`icon-button ${look} ${className}`} {...props}>
-      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-        <path d={ICONS[icon]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <Icon name={icon} />
     </button>
   )
 }
@@ -64,14 +70,15 @@ export function useAction() {
   return { busy, error, run }
 }
 
-/** Bottom tabs on a phone, a side menu on a computer. */
-export function Shell({ active, children }: { active: 'items' | 'members'; children: ReactNode }) {
+/** Bottom tabs on a phone, a side menu on a computer. A focused screen has no tabs on a phone. */
+export function Shell({ active, focused = false, children }:
+  { active: 'items' | 'members'; focused?: boolean; children: ReactNode }) {
   const { me } = useSession()
   const tab = (name: typeof active, to: string, text: string) => (
     <Link to={to} aria-current={active === name ? 'page' : undefined}>{text}</Link>
   )
   return (
-    <div className="shell">
+    <div className={focused ? 'shell shell-focused' : 'shell'}>
       <nav aria-label="Main">
         <div className="shell-title">{me?.household?.name}</div>
         {tab('items', '/', 'Items')}

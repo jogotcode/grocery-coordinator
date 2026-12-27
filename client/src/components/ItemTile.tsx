@@ -1,0 +1,75 @@
+import { useEffect, useRef } from 'react'
+import { Link } from 'react-router'
+import type { Item } from '../../../shared/types.js'
+import { ItemPicture } from '../pictures.js'
+import { IconButton } from '../ui.js'
+
+/** The picture opens the item; the number turns the tile black with minus and plus. */
+export function ItemTile({ item, open, onOpen, onClose, adjust }: {
+  item: Item
+  open: boolean
+  onOpen(): void
+  onClose(): void
+  adjust(id: string, delta: number): void
+}) {
+  const { id, name, quantity } = item
+  const tile = useRef<HTMLLIElement>(null)
+  const number = useRef<HTMLButtonElement>(null)
+  const refocus = useRef(false)
+
+  useEffect(() => {
+    if (!open) {
+      if (refocus.current) number.current?.focus()
+      refocus.current = false
+      return
+    }
+    tile.current?.querySelector<HTMLButtonElement>('[data-plus]')?.focus()
+    // Capture, so the click that opened this tile is already past.
+    const click = (event: MouseEvent) => {
+      if (!tile.current?.contains(event.target as Node)) onClose()
+    }
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      refocus.current = true
+      onClose()
+    }
+    document.addEventListener('click', click, true)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('click', click, true)
+      document.removeEventListener('keydown', key)
+    }
+  }, [open, onClose])
+
+  if (open) {
+    const step = (delta: number) => () => adjust(id, delta)
+    return (
+      <li ref={tile} className="tile tile-open">
+        <div className="tile-open-name">{name}</div>
+        <div className="tile-open-number" data-testid="open-quantity" aria-live="polite">{quantity}</div>
+        <div className="tile-open-buttons">
+          <IconButton label={`Remove one: ${name}`} icon="minus" onDark
+            aria-disabled={quantity <= 0} onClick={step(-1)} />
+          <IconButton label={`Add one: ${name}`} icon="plus" onDark data-plus
+            aria-disabled={quantity >= 999} onClick={step(1)} />
+        </div>
+      </li>
+    )
+  }
+  return (
+    <li ref={tile} className="tile">
+      <Link className="tile-link" to={`/item/${id}`} aria-label={name}>
+        <span className="tile-picture"><ItemPicture item={item} /></span>
+        <span className="tile-caption">
+          <span className="tile-name">{name}</span>
+          {/* Holds the number's room, so the name stops short of it. */}
+          <span className="tile-number-space" aria-hidden="true">{quantity}</span>
+        </span>
+      </Link>
+      <button ref={number} type="button" className="tile-number" onClick={onOpen}
+        aria-label={`${name}: ${quantity}, change quantity`}>
+        <span>{quantity}</span>
+      </button>
+    </li>
+  )
+}

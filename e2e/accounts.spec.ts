@@ -1,35 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-
-let people = 0
-
-async function signUp(page: Page, name: string) {
-  const email = `${name.toLowerCase()}.${Date.now()}.${++people}@example.com`
-  await page.getByLabel('Name').fill(name)
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill('password123')
-  await page.getByRole('button', { name: 'Create account' }).click()
-  return email
-}
-
-async function startHousehold(page: Page, person = 'Alex') {
-  await page.goto('/')
-  const email = await signUp(page, person)
-  await page.getByLabel('Household name').fill('Our home')
-  await page.getByRole('button', { name: 'Create household' }).click()
-  await expect(page.getByRole('heading', { name: 'Household items' })).toBeVisible()
-  return email
-}
-
-async function openMembers(page: Page) {
-  await page.getByRole('link', { name: 'Members' }).click()
-  await expect(page.getByRole('heading', { name: 'Our home' })).toBeVisible()
-}
-
-async function inviteCode(page: Page) {
-  const shown = await page.getByTestId('invite-code').innerText()
-  expect(shown).toMatch(/^[A-Z0-9]{3} [A-Z0-9]{3}$/)
-  return shown.replace(' ', '')
-}
+import { expect, test } from '@playwright/test'
+import { inviteCode, joinAs, openMembers, signUp, startHousehold } from './helpers.js'
 
 test('sign up, start a household, see its code', async ({ page }) => {
   await page.goto('/')
@@ -213,4 +183,25 @@ test('tabs on a phone, side menu on a computer, and targets of at least 44px', a
   expect((await nav.boundingBox())!.width).toBe(200)
   await page.goto('/section/nothing-yet')
   await expect(page).toHaveURL('/')
+})
+
+test('a new member shows up on the members screen without reopening it', async ({ page, browser }) => {
+  await startHousehold(page)
+  await openMembers(page)
+  const other = await joinAs(browser, 'Jordan', await inviteCode(page))
+  await expect(page.getByRole('listitem')).toContainText(['Alex', 'Jordan'], { timeout: 6000 })
+  await other.context.close()
+})
+
+test('a failed check for members stays quiet and keeps you signed in', async ({ page }) => {
+  await startHousehold(page)
+  await openMembers(page)
+  let failed = 0
+  await page.route('**/api/me', (route) => {
+    failed++
+    return route.fulfill({ status: 500, json: { error: { code: 'server_error', message: 'Broken' } } })
+  })
+  await expect.poll(() => failed, { timeout: 10_000 }).toBeGreaterThanOrEqual(2)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Our home' })).toBeVisible()
 })

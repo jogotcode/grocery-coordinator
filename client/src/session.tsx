@@ -24,6 +24,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [failure, setFailure] = useState('')
   // Counts changes, so a slow refresh cannot bring back what has since changed.
   const version = useRef(0)
+  // Refreshes can overlap; an answer older than one already shown is dropped.
+  const asks = useRef(0)
+  const shown = useRef(0)
 
   const setMe = useCallback((next: Me | null) => {
     version.current++
@@ -33,13 +36,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     const asked = version.current
+    const order = ++asks.current
     try {
       const next = await api<Me>('GET', '/me')
-      if (asked === version.current) setMe(next)
+      if (asked !== version.current || order < shown.current) return
+      shown.current = order
+      setState({ user: next.user, household: next.household })
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 401)) throw err
     }
-  }, [setMe])
+  }, [])
 
   const load = useCallback(() => {
     setLoading(true)
