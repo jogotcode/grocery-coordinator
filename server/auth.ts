@@ -3,7 +3,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import type { Db } from './db.js'
-import { AppError, hasNoNul, nameSchema, parse } from './errors.js'
+import { AppError, hasNoNul, nameSchema, noHousehold, parse } from './errors.js'
 import { getMe } from './households.js'
 
 declare module 'fastify' {
@@ -59,7 +59,7 @@ export function guards(db: Db) {
     },
     async inHousehold(req: FastifyRequest) {
       const user = await findUser(db, req)
-      if (!user.household_id) throw new AppError(409, 'no_household', 'Join or start a household first.')
+      if (!user.household_id) throw noHousehold()
       req.userId = user.id
       req.householdId = user.household_id
     },
@@ -92,6 +92,7 @@ export async function authRoutes(
 
   async function startSession(reply: FastifyReply, userId: string) {
     const token = randomBytes(32).toString('base64url')
+    await db.query('DELETE FROM sessions WHERE expires_at <= now()')
     await db.query(
       `INSERT INTO sessions (token_hash, user_id, expires_at)
        VALUES ($1, $2, now() + make_interval(secs => $3))`,

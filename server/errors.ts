@@ -9,14 +9,23 @@ export class AppError extends Error {
 
 export const notFound = () => new AppError(404, 'not_found', 'That was not found.')
 
+export const noHousehold = () => new AppError(409, 'no_household', 'Join or start a household first.')
+
+/** Postgres refused a row because something it points to has been deleted. */
+export const isMissingReference = (err: unknown) => (err as { code?: unknown } | null)?.code === '23503'
+
 export function sendError(reply: FastifyReply, err: AppError) {
   return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
 }
 
-export function errorHandler(err: FastifyError | AppError, _req: FastifyRequest, reply: FastifyReply) {
+export function errorHandler(err: FastifyError | AppError, req: FastifyRequest, reply: FastifyReply) {
   if (err instanceof AppError) return sendError(reply, err)
   const status = err.statusCode ?? 500
-  if (status === 413) return sendError(reply, new AppError(413, 'too_large', 'That file is too large.'))
+  if (status === 413) {
+    const isFile = req.headers['content-type']?.startsWith('image/')
+    const message = isFile ? 'That file is too large.' : 'That is too much to send at once.'
+    return sendError(reply, new AppError(413, 'too_large', message))
+  }
   if (status >= 400 && status < 500) {
     return sendError(reply, new AppError(status, 'bad_request', 'That request could not be read.'))
   }

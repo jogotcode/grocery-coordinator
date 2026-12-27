@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import type { Item, Me } from '../../shared/types.js'
 import { buildApp } from '../app.js'
@@ -42,7 +43,8 @@ export function call(
 let counter = 0
 
 export async function signUp(app: FastifyInstance, name = 'Sam') {
-  const email = `person${++counter}@example.com`
+  // Unique across runs too, for the tests that reuse a real database.
+  const email = `person${++counter}-${randomUUID()}@example.com`
   const res = await call(app, null, 'POST', '/api/auth/signup', { name, email, password: 'password123' })
   if (res.statusCode !== 201) throw new Error(`sign-up failed: ${res.body}`)
   const body = res.json<Me & { token: string }>()

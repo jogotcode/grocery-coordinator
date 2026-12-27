@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Section } from '../shared/types.js'
 import { guards } from './auth.js'
 import type { Db } from './db.js'
-import { checkId, nameSchema, notFound, parse } from './errors.js'
+import { checkId, isMissingReference, nameSchema, noHousehold, notFound, parse } from './errors.js'
 
 export function listSections(db: Db, householdId: string): Promise<Section[]> {
   return db.query<Section>(
@@ -34,7 +34,10 @@ export async function sectionRoutes(app: FastifyInstance, opts: { db: Db }) {
       `INSERT INTO sections (household_id, name) VALUES ($1, $2)
        ON CONFLICT (household_id, lower(name)) DO NOTHING RETURNING id, name`,
       [req.householdId, name],
-    )
+    ).catch((err) => {
+      // The household was deleted after the sign-in check.
+      throw isMissingReference(err) ? noHousehold() : err
+    })
     if (created) return reply.code(201).send(created)
     const [existing] = await db.query<Section>(
       'SELECT id, name FROM sections WHERE household_id = $1 AND lower(name) = lower($2)',

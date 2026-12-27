@@ -25,6 +25,8 @@ npm run build && npm run test:e2e   # browser tests, in the installed Google Chr
 
 The browser tests start their own server on port 3100 with an empty in-memory database.
 
+The tests of the Postgres adapter are skipped unless `TEST_DATABASE_URL` points to a Postgres database they may write to.
+
 ## Production
 
 ```sh

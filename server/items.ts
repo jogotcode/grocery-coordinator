@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Item, ListData } from '../shared/types.js'
 import { guards } from './auth.js'
 import type { Db } from './db.js'
-import { AppError, checkId, nameSchema, notFound, parse } from './errors.js'
+import { AppError, checkId, isMissingReference, nameSchema, noHousehold, notFound, parse } from './errors.js'
 import { checkSection, listSections } from './sections.js'
 
 const MAX_PHOTO_BYTES = 1024 * 1024
@@ -63,6 +63,12 @@ const adjustBody = z.object({
   delta: z.int(deltaMessage).min(-999, deltaMessage).max(999, deltaMessage).refine((n) => n !== 0, deltaMessage),
 }, deltaMessage)
 
+/** An insert points at a household and maybe a section; either can be deleted meanwhile. */
+async function whatWentMissing(db: Db, householdId: string) {
+  const [household] = await db.query('SELECT 1 FROM households WHERE id = $1', [householdId])
+  return household ? notFound() : noHousehold()
+}
+
 type ById = { Params: { id: string } }
 
 export async function itemRoutes(app: FastifyInstance, opts: { db: Db }) {
@@ -81,7 +87,9 @@ export async function itemRoutes(app: FastifyInstance, opts: { db: Db }) {
     const [row] = await db.query<{ id: string }>(
       'INSERT INTO items (household_id, section_id, name, quantity) VALUES ($1, $2, $3, $4) RETURNING id',
       [req.householdId, body.sectionId, body.name, body.quantity],
-    )
+    ).catch(async (err) => {
+      throw isMissingReference(err) ? await whatWentMissing(db, req.householdId) : err
+    })
     reply.code(201)
     return getItem(db, req.householdId, row!.id)
   })

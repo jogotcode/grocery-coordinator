@@ -32,7 +32,11 @@ export async function buildApp(opts: {
   const { db, clientDir, secureCookies = false, trustProxy = false } = opts
   // Trust only the proxy that connects to us; a visitor can forge anything before it.
   // (Fastify refuses to trust a plain hop count.)
-  const app = Fastify({ trustProxy: trustProxy && ((_address: string, hop: number) => hop === 0) })
+  const app = Fastify({
+    trustProxy: trustProxy && ((_address: string, hop: number) => hop === 0),
+    // Errors raised before routing, such as a malformed URL, use the same shape as the rest.
+    frameworkErrors: (err, req, reply) => { errorHandler(err, req, reply) },
+  })
 
   app.setErrorHandler(errorHandler)
   // Only JSON (and, on one route, images): a text/plain form post from another site is refused.

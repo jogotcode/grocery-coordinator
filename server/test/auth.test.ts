@@ -186,3 +186,14 @@ describe('serving the app', () => {
     }
   })
 })
+
+it('a new session clears out expired ones', async () => {
+  const t = await startApp()
+  const old = await signUp(t.app)
+  await t.db.query("UPDATE sessions SET expires_at = now() - interval '1 second'")
+  const fresh = await signUp(t.app)
+  const left = await t.db.query<{ user_id: string }>('SELECT user_id FROM sessions')
+  expect(left).toEqual([{ user_id: fresh.user.id }])
+  expect(old.user.id).not.toBe(fresh.user.id)
+  await t.close()
+})
