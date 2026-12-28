@@ -2,5 +2,5 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "rootDir": ".", "outDir": "dist" },
   "include": ["server", "shared"],
-  "exclude": ["server/test"]
+  "exclude": ["server/test", "shared/**/*.test.ts", "shared/fixtures"]
 }
