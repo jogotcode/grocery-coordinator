@@ -4,14 +4,15 @@ import { createServer } from 'node:http'
 import { extname, join, normalize, resolve } from 'node:path'
 
 const root = resolve('dist/tryout')
-// Two places, to show that one build works from either.
-const bases = ['/grocery-coordinator-tryout/', '/elsewhere/deeper/']
+// Three places, to show that one build works from any of them; the first is where it is published.
+const bases = ['/grocery-coordinator/', '/grocery-coordinator-tryout/', '/elsewhere/deeper/']
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.png': 'image/png',
+  '.gz': 'application/gzip',
   '.webmanifest': 'application/manifest+json',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',

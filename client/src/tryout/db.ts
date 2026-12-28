@@ -1,5 +1,6 @@
 /** The try-out's data, in IndexedDB on this device. Photos are apart, so a list read stays small. */
 import { cleanName, tidyName } from '../../../shared/names.js'
+import type { ShopLine } from '../../../shared/types.js'
 import { ApiError } from './rules.js'
 
 export interface StoredSection { id?: number; name: string }
@@ -14,6 +15,27 @@ export interface StoredPhoto { itemId: number; version: number; url: string }
 /** What has been added, by cleaned name; `last` orders those with the same count. */
 export interface StoredAddition { key: string; name: string; sectionId: string | null; count: number; last: number }
 export interface StoredBatch { requestId: string; itemIds: string[] }
+/** A finished shop as it was; a line keeps its item's id, and the picture is looked up on reading. */
+export interface StoredShop {
+  id?: number
+  requestId: string
+  store: string
+  boughtOn: string
+  got: Omit<ShopLine, 'photoUrl'>[]
+  needed: Omit<ShopLine, 'photoUrl'>[]
+}
+export interface StoredPurchase {
+  id?: number
+  shopId: number
+  itemId: number
+  quantity: number
+  /** For all of `quantity` together. */
+  cents: number
+  store: string
+  boughtOn: string
+}
+/** How a receipt line was matched by hand. */
+export interface StoredReceiptName { text: string; itemId: string }
 
 const SAMPLE: [string, [string, number][]][] = [
   ['Fruit', [['Bananas', 6], ['Avocados', 3], ['Lemons', 4]]],
@@ -21,7 +43,7 @@ const SAMPLE: [string, [string, number][]][] = [
   ['Dairy', [['Milk', 2], ['Eggs', 1], ['Butter', 1]]],
 ]
 
-const STORES = ['sections', 'items', 'photos', 'meta', 'additions', 'batches']
+const STORES = ['sections', 'items', 'photos', 'meta', 'additions', 'batches', 'shops', 'purchases', 'receiptNames']
 
 const unavailable = () => new ApiError(
   'This browser will not let the try-out save your list. A private window can do this, so try a normal one.',
@@ -82,7 +104,7 @@ let opened: Promise<IDBDatabase> | null = null
 function open(): Promise<IDBDatabase> {
   opened ??= new Promise<IDBDatabase>((done, fail) => {
     // The name is specific: every GitHub Pages site of one owner shares these.
-    const request = indexedDB.open('grocery-coordinator-tryout', 2)
+    const request = indexedDB.open('grocery-coordinator-tryout', 3)
     request.onupgradeneeded = (event) => {
       const db = request.result
       if (event.oldVersion < 1) {
@@ -91,8 +113,13 @@ function open(): Promise<IDBDatabase> {
         db.createObjectStore('photos', { keyPath: 'itemId' })
         db.createObjectStore('meta')
       }
-      db.createObjectStore('additions', { keyPath: 'key' })
-      db.createObjectStore('batches', { keyPath: 'requestId' })
+      if (event.oldVersion < 2) {
+        db.createObjectStore('additions', { keyPath: 'key' })
+        db.createObjectStore('batches', { keyPath: 'requestId' })
+      }
+      db.createObjectStore('shops', { keyPath: 'id', autoIncrement: true })
+      db.createObjectStore('purchases', { keyPath: 'id', autoIncrement: true })
+      db.createObjectStore('receiptNames', { keyPath: 'text' })
     }
     // A tab still on the version before holds the database until it is closed.
     request.onblocked = () => fail(inTheWay())

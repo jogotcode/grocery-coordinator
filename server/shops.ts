@@ -5,6 +5,7 @@ import {
   BOUGHT_MESSAGE, ITEM_GONE_MESSAGE, ITEM_NAME, MAX_CENTS, MAX_QUANTITY, MAX_RECEIPT_TEXT, MAX_SHOP_LINES,
   PRICE_MESSAGE, RECEIPT_TEXT_MESSAGE, SHOP_DATE_MESSAGE, SHOP_LINES_MESSAGE, STORE_NAME,
 } from '../shared/rules.js'
+import { isShopDate, PURCHASES_SHOWN, unitCents } from '../shared/shops.js'
 import { cleanName } from '../shared/names.js'
 import { cleanReceiptText } from '../shared/receipt.js'
 import type { ItemPurchases, NewItem, Purchase, Shop, ShopLine, ShopNews } from '../shared/types.js'
@@ -12,15 +13,6 @@ import { addItems } from './additions.js'
 import { guards } from './auth.js'
 import type { Db } from './db.js'
 import { AppError, checkId, nameSchema, noHousehold, notFound, parse } from './errors.js'
-
-/** A real calendar date, at most one day ahead, because some time zones are a day ahead of UTC. */
-function isShopDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false
-  const date = new Date(`${value}T00:00:00Z`)
-  // 30 February parses, as a day in March.
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return false
-  return value <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
-}
 
 const bought = z.int(BOUGHT_MESSAGE).min(1, BOUGHT_MESSAGE).max(MAX_QUANTITY, BOUGHT_MESSAGE)
 const cents = z.int(PRICE_MESSAGE).min(0, PRICE_MESSAGE).max(MAX_CENTS, PRICE_MESSAGE)
@@ -235,11 +227,11 @@ async function itemPurchases(db: Db, householdId: string, itemId: string): Promi
       store: row.store,
       boughtOn: row.bought_on,
       quantity: row.quantity,
-      unitCents: Math.round(row.cents / row.quantity),
+      unitCents: unitCents(row.cents, row.quantity),
     }))
   }
   const newest = 's.bought_on DESC, s.created_at DESC, p.id'
-  const purchases = await select(newest, 50)
+  const purchases = await select(newest, PURCHASES_SHOWN)
   const [best] = await select(`round(p.cents::numeric / p.quantity), ${newest}`, 1)
   return { best: best ?? null, last: purchases[0] ?? null, purchases }
 }
