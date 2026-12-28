@@ -329,6 +329,15 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .add-send .error { margin: 0 0 12px; }
 .add :is(input, button) { scroll-margin-bottom: 100px; }
 
+/* News of someone else's shop, over the main screens */
+.news { display: flex; align-items: center; gap: 8px; flex: none; width: 100%; max-width: 420px; margin: -12px 0 16px; padding: 12px 8px 12px 14px; border-radius: 14px; background: #000000; color: #FFFFFF; font-size: 14px; }
+.news-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.news-title { font-weight: 600; font-size: 15px; }
+.news-see { display: flex; align-items: center; justify-content: center; flex: none; min-width: 44px; height: 44px; padding: 0 16px; border: 1px solid #FFFFFF; border-radius: 22px; font-weight: 600; text-decoration: none; }
+.news-see, .news-see:hover { color: #FFFFFF; }
+.news .news-close { border: 0; background: transparent; color: #FFFFFF; }
+.news :focus-visible { outline-color: #FFFFFF; }
+
 /* Scan: the frame takes the room that is left */
 .shell main:has(> .scan) { display: flex; flex-direction: column; }
 .scan { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; }

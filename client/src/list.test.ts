@@ -185,3 +185,23 @@ test('news marked seen is gone at once, stays gone, and comes back only if marki
   await store.load()
   expect(store.snapshot().data!.news).toEqual(news)
 })
+
+test('several screens watching one list check it once every 4 seconds, and not at all when none does', async () => {
+  vi.stubGlobal('document', { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} })
+  const store = createStore('home', () => {})
+  const lists = () => vi.mocked(api).mock.calls.filter(([, path]) => path === '/list').length
+  vi.mocked(api).mockClear()
+  const first = store.watch()
+  const second = store.watch()
+  await settle()
+  expect(lists()).toBe(1)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(lists()).toBe(2)
+  first()
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(lists()).toBe(3)
+  second()
+  await vi.advanceTimersByTimeAsync(8000)
+  expect(lists()).toBe(3)
+  vi.unstubAllGlobals()
+})

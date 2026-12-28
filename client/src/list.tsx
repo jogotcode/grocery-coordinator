@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Item, ListData } from '../../shared/types.js'
 import { api, ApiError } from './api.js'
-import { usePoll } from './poll.js'
+import { startPolling } from './poll.js'
 import { useSession } from './session.js'
 
 export const REMOVED = 'This item was removed.'
@@ -45,6 +45,9 @@ export function createStore(householdId: string, onNoHousehold: () => void) {
   const settledAt = new Map<string, number>() // when each item's last tap was answered
   let asked = 0
   let applied = 0
+  /** The screens showing this list; it is checked while there is one. */
+  let watchers = 0
+  let stopPolling = () => {}
 
   function set(next: Partial<Snapshot>) {
     snapshot = { ...snapshot, ...next }
@@ -123,6 +126,13 @@ export function createStore(householdId: string, onNoHousehold: () => void) {
   return {
     householdId,
     load,
+    /** Checks the list every few seconds until the returned function is called. */
+    watch() {
+      if (!watchers++) stopPolling = startPolling(() => void load())
+      return () => {
+        if (!--watchers) stopPolling()
+      }
+    },
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
@@ -162,6 +172,24 @@ export function createStore(householdId: string, onNoHousehold: () => void) {
 
 let current: ReturnType<typeof createStore> | null = null
 
+function useStore() {
+  const { me, refresh } = useSession()
+  const householdId = me!.household!.id
+  const [store] = useState(() => {
+    if (current?.householdId !== householdId) {
+      current = createStore(householdId, () => void refresh().catch(() => {}))
+    }
+    return current
+  })
+  return store
+}
+
+/** The shop someone else finished, without checking for it: some screen does that. */
+export function useNews() {
+  const store = useStore()
+  return useSyncExternalStore(store.subscribe, store.snapshot).data?.news ?? null
+}
+
 export function useList(): {
   data: ListData | null
   /** Why there is no list to show. */
@@ -173,16 +201,9 @@ export function useList(): {
   removed(): void
   seen(shopId: string): void
 } {
-  const { me, refresh } = useSession()
-  const householdId = me!.household!.id
-  const [store] = useState(() => {
-    if (current?.householdId !== householdId) {
-      current = createStore(householdId, () => void refresh().catch(() => {}))
-    }
-    return current
-  })
+  const store = useStore()
   const { data, loadError, changeError } = useSyncExternalStore(store.subscribe, store.snapshot)
-  usePoll(useCallback(() => void store.load(), [store]))
+  useEffect(() => store.watch(), [store])
   // A failed change has been seen once its screen is left.
   useEffect(() => store.dismiss, [store])
   return {
