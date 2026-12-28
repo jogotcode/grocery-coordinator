@@ -1,11 +1,15 @@
 /** Stands in for `../api.ts` in the try-out build: the same routes, answered on this device. */
 import { isNoSection, NO_SECTION_TAKEN } from '../../../shared/noSection.js'
+import { cleanName } from '../../../shared/names.js'
 import {
-  BAD_CODE_MESSAGE, BAD_PHOTO_MESSAGE, ITEM_NAME, MAX_PHOTO_BYTES, NOT_FOUND_MESSAGE, SECTION_NAME,
+  ADDITIONS_LIMIT, BAD_CODE_MESSAGE, BAD_PHOTO_MESSAGE, ITEM_NAME, MAX_PHOTO_BYTES, NOT_FOUND_MESSAGE, SECTION_NAME,
 } from '../../../shared/rules.js'
-import type { Item, ListData, Me, Section } from '../../../shared/types.js'
-import { reset, result, transact, type StoredItem, type StoredPhoto, type StoredSection } from './db.js'
-import { ApiError, checkDelta, checkName, checkQuantity, clampQuantity } from './rules.js'
+import type { Addition, Item, ListData, Me, NewItem, Section } from '../../../shared/types.js'
+import {
+  remember, reset, result, transact,
+  type StoredAddition, type StoredBatch, type StoredItem, type StoredPhoto, type StoredSection,
+} from './db.js'
+import { ApiError, checkBatch, checkDelta, checkName, checkQuantity, clampQuantity } from './rules.js'
 
 export { ApiError }
 
@@ -54,6 +58,66 @@ async function checkSection(tx: IDBTransaction, id: unknown): Promise<string | n
 async function save(tx: IDBTransaction, row: StoredItem): Promise<Item> {
   await result(tx.objectStore('items').put(row))
   return toItem(tx, row)
+}
+
+/** As the server's `addItems`: a name already there raises the oldest item of it, and each is counted. */
+async function addItems(tx: IDBTransaction, entries: NewItem[]): Promise<StoredItem[]> {
+  const items = tx.objectStore('items')
+  const byName = new Map<string, StoredItem>()
+  for (const row of await result<StoredItem[]>(items.getAll())) {
+    if (!byName.has(cleanName(row.name))) byName.set(cleanName(row.name), row)
+  }
+  const added: StoredItem[] = []
+  for (const [place, entry] of entries.entries()) {
+    const key = cleanName(entry.name)
+    let row = byName.get(key)
+    if (row) {
+      row.quantity = clampQuantity(row.quantity + entry.quantity)
+      await result(items.put(row))
+    } else {
+      row = { ...entry, photoVersion: null }
+      row.id = Number(await result(items.add(row)))
+      byName.set(key, row)
+    }
+    await remember(tx, entry.name, row.sectionId, Date.now() + place / 1000)
+    added.push(row)
+  }
+  return added
+}
+
+async function addBatch(tx: IDBTransaction, body: unknown): Promise<{ items: (Item | null)[] }> {
+  const { requestId, items } = checkBatch(body)
+  const batches = tx.objectStore('batches')
+  const done: StoredBatch | undefined = await result(batches.get(requestId))
+  let ids = done?.itemIds
+  if (!ids) {
+    for (const item of items) await checkSection(tx, item.sectionId)
+    ids = (await addItems(tx, items)).map((row) => String(row.id))
+    await result(batches.add({ requestId, itemIds: ids } satisfies StoredBatch))
+  }
+  const answer: (Item | null)[] = []
+  for (const id of ids) {
+    const row: StoredItem | undefined = await result(tx.objectStore('items').get(Number(id)))
+    answer.push(row ? await toItem(tx, row) : null)
+  }
+  return { items: answer }
+}
+
+async function additions(tx: IDBTransaction): Promise<{ additions: Addition[] }> {
+  const rows: StoredAddition[] = await result(tx.objectStore('additions').getAll())
+  rows.sort((a, b) => b.count - a.count || b.last - a.last || a.key.localeCompare(b.key))
+  const known = new Set((await sections(tx)).map((one) => one.id))
+  const items: StoredItem[] = await result(tx.objectStore('items').getAll())
+  const best: Addition[] = []
+  for (const row of rows.slice(0, ADDITIONS_LIMIT)) {
+    const item = items.find((one) => one.photoVersion !== null && cleanName(one.name) === row.key)
+    best.push({
+      name: row.name,
+      sectionId: row.sectionId !== null && known.has(row.sectionId) ? row.sectionId : null,
+      photoUrl: item ? (await toItem(tx, item)).photoUrl : null,
+    })
+  }
+  return { additions: best }
 }
 
 /** The photo as a `data:` address, which an <img> can show and which stays good after a reload. */
@@ -114,15 +178,19 @@ async function answer(method: string, path: string, body: unknown): Promise<unkn
         return { id: String(await result(tx.objectStore('sections').add({ name }))), name }
       }
       case 'POST /items': {
-        const row: StoredItem = {
+        const entry: NewItem = {
           name: checkName(sent.name, ITEM_NAME.label, ITEM_NAME.max),
           quantity: checkQuantity(sent.quantity),
           sectionId: await checkSection(tx, sent.sectionId),
-          photoVersion: null,
         }
-        row.id = Number(await result(items.add(row)))
-        return toItem(tx, row)
+        return toItem(tx, (await addItems(tx, [entry]))[0]!)
       }
+      // The one address of this shape that a POST has.
+      case 'POST /items/:id':
+        if (id !== 'batch') throw notFound()
+        return addBatch(tx, body)
+      case 'GET /additions':
+        return additions(tx)
       case 'PATCH /items/:id': {
         const name = sent.name === undefined ? undefined : checkName(sent.name, ITEM_NAME.label, ITEM_NAME.max)
         const sectionId = sent.sectionId === undefined ? undefined : await checkSection(tx, sent.sectionId)
