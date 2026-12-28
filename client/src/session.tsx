@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Me } from '../../shared/types.js'
 import { api, ApiError, onSignedOut } from './api.js'
 import { forgetInvite } from './invite.js'
+import { queueFor, queueOwner } from './queue.js'
 import { Button, ErrorText } from './ui.js'
 
 const SIGNED_IN = 'signedIn'
@@ -67,6 +68,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     forgetInvite()
     setMe(null)
   }, [setMe])
+
+  // Signing out, or leaving the household, empties the "To be added" group.
+  const owner = me?.household ? queueOwner(me.user.id, me.household.id) : null
+  useEffect(() => { queueFor(owner) }, [owner])
 
   const load = useCallback(() => {
     setLoading(true)

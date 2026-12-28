@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { Item } from '../../shared/types.js'
 
 /** The drawings from the approved screens, all on a 160x120 canvas. */
@@ -116,4 +117,16 @@ export function ItemPicture({ item }: { item: Pick<Item, 'name' | 'photoUrl'> })
   const drawing = drawingFor(item.name)
   if (drawing) return <Drawing name={drawing} />
   return <span className="letter" aria-hidden="true">{Array.from(item.name)[0]?.toUpperCase()}</span>
+}
+
+/** An address for a picture still only on this device. */
+export function useBlobUrl(blob: Blob | null): string | null {
+  const [shown, setShown] = useState<{ blob: Blob; url: string } | null>(null)
+  useEffect(() => {
+    if (!blob) return
+    const url = URL.createObjectURL(blob)
+    setShown({ blob, url })
+    return () => URL.revokeObjectURL(url)
+  }, [blob])
+  return shown && shown.blob === blob ? shown.url : null
 }

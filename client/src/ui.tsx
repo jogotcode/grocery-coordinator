@@ -69,7 +69,7 @@ export function useAction() {
       setBusy(false)
     }
   }
-  return { busy, error, run }
+  return { busy, error, run, clear: () => setError('') }
 }
 
 /** Back to the screen before this one, or to the items when this was the first one opened here. */

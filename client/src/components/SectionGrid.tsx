@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { Link } from 'react-router'
 import { NO_SECTION } from '../../../shared/noSection.js'
 import type { Item } from '../../../shared/types.js'
+import { ItemPicture } from '../pictures.js'
 import { Icon, IconButton } from '../ui.js'
 import { ItemTile } from './ItemTile.js'
 
@@ -145,9 +146,10 @@ export function SectionGrid({ sectionId, name, addTo, items, tiles, adjust, page
         onScroll={several ? scrolled : undefined} onTouchStart={pager.taken} onWheel={pager.taken}
         onFocus={pager.focused}>
         {items.map((item, index) => (
-          <ItemTile key={item.id} item={item} adjust={adjust} open={tiles.openId === item.id}
+          <ItemTile key={item.id} id={item.id} name={item.name} quantity={item.quantity} to={`/item/${item.id}`}
+            picture={<ItemPicture item={item} />} open={tiles.openId === item.id}
             onOpen={() => tiles.setOpenId(item.id)} onClose={tiles.close}
-            style={several ? place(index) : undefined} />
+            onStep={(delta) => adjust(item.id, delta)} style={several ? place(index) : undefined} />
         ))}
         {items.length === 0 && (
           <li className="tile tile-shape">

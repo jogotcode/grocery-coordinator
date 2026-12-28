@@ -315,8 +315,16 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-width: 44px; max-width: 100%; min-height: 44px; padding: 0 16px; border: 1px solid #D9DCE0; border-radius: 22px; background: transparent; color: #000000; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
 .chip[aria-pressed='true'] { border-color: #000000; background: #000000; color: #FFFFFF; }
-.add .actions { padding-bottom: 0; }
-.add > .error { margin-top: 16px; }
+.add-another { gap: 8px; margin-top: 20px; }
+.add .error { margin-top: 16px; }
+.add-group { margin-top: 24px; }
+.add-group h2 { margin-bottom: 12px; }
+.add-group .grid { justify-content: start; }
+.add-group button.tile-link { width: 100%; padding: 0; border: 0; background: transparent; color: #000000; text-align: left; }
+/* Stays in reach while the groups above it scroll. */
+.add-send { position: sticky; z-index: 1; bottom: 0; margin: auto 0 -24px; padding: 16px 0 24px; background: #FFFFFF; }
+.add-send .error { margin: 0 0 12px; }
+.add :is(input, button) { scroll-margin-bottom: 100px; }
 
 @media (max-width: 799px) {
   .shell-tiles main { padding-inline: 12px; }
@@ -364,7 +372,6 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
   .title-row-section { justify-content: flex-start; margin-bottom: 6px; }
   .sections, .grid-free { justify-content: start; }
   .item-top { margin: 0; }
-  .add .actions { margin-top: 24px; padding-top: 0; }
 
   .members { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px; }
   .invite, .account { max-width: 420px; }
