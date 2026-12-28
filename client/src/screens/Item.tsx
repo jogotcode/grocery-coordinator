@@ -4,6 +4,7 @@ import { NO_SECTION } from '../../../shared/noSection.js'
 import type { Item as ListItem, Section } from '../../../shared/types.js'
 import { api, ApiError } from '../api.js'
 import { PhotoButton } from '../components/PhotoButton.js'
+import { Prices } from '../components/Prices.js'
 import { chosenSectionId, SectionPicker, type SectionChoice } from '../components/SectionPicker.js'
 import { Stepper } from '../components/Stepper.js'
 import { REMOVED, useList } from '../list.js'
@@ -91,6 +92,7 @@ function Details({ id }: { id: string }) {
             minusLabel={`Remove one: ${item.name}`} plusLabel={`Add one: ${item.name}`} />
         </div>
         <ErrorText>{photo.error || (item.photoUrl === unsent?.photoUrl ? unsent?.notice : null)}</ErrorText>
+        <Prices itemId={id} quantity={item.quantity} />
         <div className="item-actions">
           <Button variant="outline" onClick={() => setDialog('move')}>Move to section</Button>
           <Button variant="outline" onClick={() => setDialog('remove')}>Remove item</Button>

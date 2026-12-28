@@ -329,6 +329,21 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .add-send .error { margin: 0 0 12px; }
 .add :is(input, button) { scroll-margin-bottom: 100px; }
 
+/* What an item has cost */
+.prices { margin-bottom: 12px; }
+.price-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.price-card { min-width: 0; padding: 16px 12px; border-radius: 4px; background: #F0F1F3; overflow-wrap: anywhere; }
+.price-best { background: #000000; color: #FFFFFF; }
+.price-card h2 { font: 400 14px/1.35 Figtree, system-ui, sans-serif; }
+.price { margin: 10px 0 6px; font: 400 clamp(22px, 7vw, 28px)/1 'Tenor Sans', 'Gill Sans', sans-serif; white-space: nowrap; }
+.price-store { font-weight: 500; }
+.prices > h2 { margin: 26px 0 12px; }
+.past { margin: 0; padding: 0; list-style: none; }
+.past li { display: flex; align-items: baseline; gap: 10px; padding: 13px 0; border-top: 1px solid #D9DCE0; }
+.past-store { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.past-day { flex: none; min-width: 60px; color: #5A5F66; font-size: 14px; }
+.past-price { flex: none; min-width: 52px; text-align: right; }
+
 /* News of someone else's shop, over the main screens */
 .news { display: flex; align-items: center; gap: 8px; flex: none; width: 100%; max-width: 420px; margin: -12px 0 16px; padding: 12px 8px 12px 14px; border-radius: 14px; background: #000000; color: #FFFFFF; font-size: 14px; }
 .news-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
