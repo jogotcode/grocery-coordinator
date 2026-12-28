@@ -40,7 +40,7 @@ export function Items() {
             <h2 id={`section-${group.id}`}>
               <Link className="section-link" to={`/section/${group.id}`}>{group.name}</Link>
             </h2>
-            <SectionGrid {...group} tiles={tiles} adjust={adjust} />
+            <SectionGrid {...group} sectionId={group.id} tiles={tiles} adjust={adjust} paged />
           </section>
         ))}
       </div>

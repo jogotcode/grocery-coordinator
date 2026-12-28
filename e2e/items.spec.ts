@@ -552,3 +552,204 @@ test('targets of at least 44px on items, item, add and in a dialog', async ({ pa
   await expect(page.getByRole('button', { name: 'Fruit', exact: true })).toBeVisible()
   await expectTapTargets(page)
 })
+
+/** `count` items in one section, in order: "Item 1" first. */
+async function seedMany(page: Page, count: number, section = 'Pantry') {
+  const made = await page.request.post('/api/sections', { data: { name: section } })
+  const sectionId = (await made.json()).id as string
+  const ids: string[] = []
+  for (let n = 1; n <= count; n++) {
+    const res = await page.request.post('/api/items', { data: { name: `Item ${n}`, quantity: 1, sectionId } })
+    ids.push((await res.json()).id)
+  }
+  return { sectionId, ids }
+}
+
+const grid = (page: Page) => page.locator('.grid')
+const dots = (page: Page) => page.locator('.dots > *')
+const nextPage = (page: Page) => page.getByRole('button', { name: 'Next page of Pantry' })
+const previousPage = (page: Page) => page.getByRole('button', { name: 'Previous page of Pantry' })
+const scrolled = (page: Page) => grid(page).evaluate((el) => (el as unknown as { scrollLeft: number }).scrollLeft)
+const pageWidth = (page: Page) => page.evaluate('document.documentElement.scrollWidth')
+
+/** The tiles that can be seen inside the grid. */
+const inView = (page: Page) => page.evaluate(`(() => {
+  const box = document.querySelector('.grid').getBoundingClientRect()
+  return [...document.querySelectorAll('.tile')].filter((tile) => {
+    const { left, right } = tile.getBoundingClientRect()
+    return left >= box.left - 1 && right <= box.right + 1
+  }).map((tile) => tile.querySelector('.tile-name, .tile-open-name').textContent)
+})()`) as Promise<string[]>
+
+const items = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, n) => `Item ${from + n}`)
+
+/** Shows the page, by the next button's route: the mouse. */
+async function showPage(page: Page, shown: number, last = 30) {
+  const of = Math.ceil(last / 12)
+  await nextPage(page).click()
+  await expect(page.getByText(`Page ${shown} of ${of}`)).toBeAttached()
+  // The whole page, once the scrolling has ended.
+  await expect.poll(() => inView(page)).toEqual(items((shown - 1) * 12 + 1, Math.min(shown * 12, last)))
+}
+
+test('12 items are one page: no dots and no sideways scrolling', async ({ page }) => {
+  await startHousehold(page)
+  await seedMany(page, 12)
+  await page.reload()
+  await expect(tile(page, 'Item 12')).toBeVisible()
+  await expect(dots(page)).toHaveCount(0)
+  await expect(nextPage(page)).toHaveCount(0)
+  expect(await grid(page).evaluate((el: any) => el.scrollWidth - el.clientWidth)).toBe(0)
+  expect(await inView(page)).toEqual(items(1, 12))
+})
+
+test('a finger swipes through 30 items, four rows at a time', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await startHousehold(page)
+  await seedMany(page, 30)
+  await page.reload()
+  await expect(dots(page)).toHaveCount(3)
+  await expect(page.getByText('Page 1 of 3')).toBeAttached()
+  // A finger needs no buttons on a phone.
+  await expect(nextPage(page)).toBeHidden()
+  expect(await inView(page)).toEqual(items(1, 12))
+  const height = (await grid(page).boundingBox())!.height
+  expect(height).toBeLessThan(4 * 142 + 3 * 12 + 12)
+  expect(await pageWidth(page)).toBe(390)
+
+  const touch = await context.newCDPSession(page)
+  /** One quick drag of a finger across the grid. */
+  const drag = async (dx: number, dy: number) => {
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', part: number) => touch.send('Input.dispatchTouchEvent', {
+      type, touchPoints: type === 'touchEnd' ? [] : [{ x: 320 + dx * part, y: 420 + dy * part }],
+    })
+    await send('touchStart', 0)
+    for (let n = 1; n <= 12; n++) {
+      await send('touchMove', n / 12)
+      await page.waitForTimeout(16)
+    }
+    await send('touchEnd', 1)
+  }
+  await number(page, 'Item 2', 1).tap()
+  await expect(page.locator('.tile-open')).toHaveCount(1)
+  await drag(-250, 0)
+  await expect.poll(() => inView(page)).toEqual(items(13, 24))
+  await expect(page.getByText('Page 2 of 3')).toBeAttached()
+  await expect(page.locator('.tile-open')).toHaveCount(0)
+  await expect(dots(page).nth(1)).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+  await expect(dots(page).nth(0)).toHaveCSS('background-color', 'rgb(217, 220, 224)')
+
+  // One page per swipe, however hard, and a short last page keeps the height.
+  await drag(-250, 0)
+  await expect.poll(() => inView(page)).toEqual(items(25, 30))
+  expect((await grid(page).boundingBox())!.height).toBe(height)
+
+  // Up and down still scrolls the page.
+  await page.setViewportSize({ width: 390, height: 600 })
+  await drag(0, -300)
+  await expect.poll(() => page.evaluate('scrollY')).toBeGreaterThan(0)
+  await context.close()
+})
+
+test('buttons turn the pages on a computer and stop at the ends', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await startHousehold(page)
+  await seedMany(page, 30)
+  await page.reload()
+  await expect(previousPage(page)).toBeDisabled()
+  await expectTapTargets(page)
+  await expect(tile(page, 'Item 13')).not.toBeInViewport()
+  await showPage(page, 2)
+  await expect(tile(page, 'Item 13')).toBeInViewport()
+  await showPage(page, 3)
+  await expect(nextPage(page)).toBeDisabled()
+  expect(await inView(page)).toEqual(items(25, 30))
+  await previousPage(page).click()
+  await expect.poll(() => inView(page)).toEqual(items(13, 24))
+})
+
+test('the page stays through a poll, a tap and a visit to an item', async ({ page }) => {
+  await startHousehold(page)
+  const { ids } = await seedMany(page, 30)
+  await page.reload()
+  await showPage(page, 2)
+  await expect.poll(() => scrolled(page)).toBe(362)
+  const at = 362
+  await page.request.post(`/api/items/${ids[13]}/adjust`, { data: { delta: 1 } })
+  await expect(number(page, 'Item 14', 2)).toBeVisible({ timeout: 6000 })
+  await number(page, 'Item 15', 1).click()
+  await page.getByRole('button', { name: 'Add one: Item 15' }).click()
+  await expect(page.getByTestId('open-quantity')).toHaveText('2')
+  expect(await scrolled(page)).toBe(at)
+  await page.keyboard.press('Escape')
+
+  // An item removed from an earlier page shifts the tiles, not the page.
+  await page.request.delete(`/api/items/${ids[0]}`)
+  await expect(tile(page, 'Item 1')).toHaveCount(0, { timeout: 6000 })
+  expect(await scrolled(page)).toBe(at)
+  await expect.poll(() => inView(page)).toEqual(items(14, 25))
+
+  await tile(page, 'Item 16').click()
+  await page.getByRole('button', { name: 'Back to items' }).click()
+  await expect.poll(() => inView(page)).toEqual(items(14, 25))
+  await expect(page.getByText('Page 2 of 3')).toBeAttached()
+})
+
+test('when the last page goes, the new last page shows', async ({ page }) => {
+  await startHousehold(page)
+  const { ids } = await seedMany(page, 25)
+  await page.reload()
+  await showPage(page, 2, 25)
+  await showPage(page, 3, 25)
+  await number(page, 'Item 25', 1).click()
+  await page.request.delete(`/api/items/${ids[24]}`)
+  await expect(page.getByText('Page 2 of 2')).toBeAttached({ timeout: 6000 })
+  await expect.poll(() => inView(page)).toEqual(items(13, 24))
+})
+
+test('an added item is shown on the last page', async ({ page }) => {
+  await startHousehold(page)
+  await seedMany(page, 24)
+  await page.reload()
+  await page.getByRole('link', { name: 'Add an item' }).filter({ visible: true }).click()
+  await page.getByLabel('Item', { exact: true }).fill('Rice')
+  await page.getByRole('button', { name: 'Pantry', exact: true }).click()
+  await page.getByRole('button', { name: 'Add to household' }).click()
+  await expect(page).toHaveURL('/')
+  await expect.poll(() => inView(page)).toEqual(['Rice'])
+})
+
+test('tabbing to a tile on another page brings that page into view', async ({ page }) => {
+  await startHousehold(page)
+  await seedMany(page, 30)
+  await page.reload()
+  await number(page, 'Item 12', 1).focus()
+  await page.keyboard.press('Tab')
+  await expect(tile(page, 'Item 13')).toBeFocused()
+  await expect.poll(() => inView(page)).toEqual(items(13, 24))
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(() => inView(page)).toEqual(items(1, 12))
+})
+
+test('pages do not widen a 360 px screen, and the section screen shows all', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await startHousehold(page)
+  await seedMany(page, 30)
+  await page.reload()
+  await expect(dots(page)).toHaveCount(3)
+  expect(await pageWidth(page)).toBe(360)
+  await showPage(page, 2)
+  await page.getByRole('link', { name: 'Pantry', exact: true }).click()
+  await expect(page.getByText('30 items', { exact: true })).toBeVisible()
+  await expect(dots(page)).toHaveCount(0)
+  expect(await inView(page)).toEqual(items(1, 30))
+  expect(await grid(page).evaluate((el: any) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await tile(page, 'Item 30').scrollIntoViewIfNeeded()
+  await expect(tile(page, 'Item 30')).toBeInViewport()
+  expect(await pageWidth(page)).toBe(360)
+  // And the items screen is where it was left.
+  await page.getByRole('button', { name: 'Back to all items' }).click()
+  await expect.poll(() => inView(page)).toEqual(items(13, 24))
+})

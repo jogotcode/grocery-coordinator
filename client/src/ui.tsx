@@ -13,7 +13,7 @@ export function Button({ variant = 'primary', className = '', type = 'button', .
   return <button type={type} className={`${buttonClass(variant)} ${className}`} {...props} />
 }
 
-const ICONS = { plus: 'M4 10 H16 M10 4 V16', minus: 'M4 10 H16', back: 'M12.5 4 L6.5 10 L12.5 16' }
+const ICONS = { plus: 'M4 10 H16 M10 4 V16', minus: 'M4 10 H16', back: 'M12.5 4 L6.5 10 L12.5 16', forward: 'M7.5 4 L13.5 10 L7.5 16' }
 
 export function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
