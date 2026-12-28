@@ -159,3 +159,29 @@ test('a new failure gets its own 5 seconds', async () => {
   await vi.advanceTimersByTimeAsync(2100)
   expect(store.snapshot().changeError).toBeNull()
 })
+
+test('news marked seen is gone at once, stays gone, and comes back only if marking it failed', async () => {
+  const news = { id: 's1', byName: 'Jordan', got: 1, needed: 0 }
+  let works = true
+  const posts: string[] = []
+  vi.mocked(api).mockImplementation((method, path) => {
+    if (path === '/list') return Promise.resolve({ sections: [], items: [], news, receiptNames: {} }) as Promise<never>
+    posts.push(`${method} ${path}`)
+    return (works ? Promise.resolve() : Promise.reject(offline())) as Promise<never>
+  })
+  const store = createStore('home', () => {})
+  await store.load()
+  expect(store.snapshot().data!.news).toEqual(news)
+  store.seen('s1')
+  expect(store.snapshot().data!.news).toBeNull()
+  // A list that was asked for before the server heard of it.
+  await store.load()
+  expect(store.snapshot().data!.news).toBeNull()
+  expect(posts).toEqual(['POST /shops/s1/seen'])
+
+  works = false
+  store.seen('s1')
+  await settle()
+  await store.load()
+  expect(store.snapshot().data!.news).toEqual(news)
+})
