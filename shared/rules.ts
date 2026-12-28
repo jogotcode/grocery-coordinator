@@ -10,3 +10,14 @@ export const DELTA_MESSAGE = 'The change must be a whole number from -999 to 999
 export const NOT_FOUND_MESSAGE = 'That was not found.'
 export const BAD_CODE_MESSAGE = 'That invite code does not match a household.'
 export const BAD_PHOTO_MESSAGE = 'Choose a JPEG, PNG or WebP picture.'
+
+export const STORE_NAME = { label: 'The store name', max: 60 }
+export const MAX_SHOP_LINES = 200
+export const MAX_CENTS = 1_000_000
+export const MAX_RECEIPT_TEXT = 120
+export const SHOP_LINES_MESSAGE = 'A shop must have 1 to 200 lines.'
+export const BOUGHT_MESSAGE = 'The number bought must be a whole number from 1 to 999.'
+export const PRICE_MESSAGE = 'A price must be from 0 to 10,000.00.'
+export const RECEIPT_TEXT_MESSAGE = 'A receipt line must be at most 120 characters.'
+export const SHOP_DATE_MESSAGE = 'Enter the date of the shop. It cannot be in the future.'
+export const ITEM_GONE_MESSAGE = 'An item on this receipt is no longer on your list. Check the receipt again.'

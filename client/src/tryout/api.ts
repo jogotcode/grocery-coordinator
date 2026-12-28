@@ -102,7 +102,7 @@ async function answer(method: string, path: string, body: unknown): Promise<unkn
         return reset(tx)
       case 'GET /list': {
         const rows: StoredItem[] = await result(items.getAll())
-        const data: ListData = { sections: await sections(tx), items: [] }
+        const data: ListData = { sections: await sections(tx), items: [], news: null, receiptNames: {} }
         for (const row of rows) data.items.push(await toItem(tx, row))
         return data
       }

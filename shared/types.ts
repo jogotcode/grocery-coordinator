@@ -4,4 +4,21 @@ export interface Household { id: string; name: string; code: string; members: Me
 export interface Section { id: string; name: string }
 export interface Item { id: string; name: string; quantity: number; sectionId: string | null; photoUrl: string | null }
 export interface Me { user: User; household: Household | null }
-export interface ListData { sections: Section[]; items: Item[] }
+export interface ListData {
+  sections: Section[]
+  items: Item[]
+  news: ShopNews | null
+  /** Cleaned receipt text -> item id. */
+  receiptNames: Record<string, string>
+}
+
+export interface Purchase { id: string; store: string; boughtOn: string /* YYYY-MM-DD */; quantity: number; unitCents: number }
+/** `purchases` is newest first, at most 50. */
+export interface ItemPurchases { best: Purchase | null; last: Purchase | null; purchases: Purchase[] }
+export interface ShopLine { itemId: string | null; name: string; photoUrl: string | null; quantity: number; bought: number }
+/**
+ * got: quantity = number bought.
+ * needed: quantity = still needed, bought = bought in this shop (0: "Not on receipt").
+ */
+export interface Shop { id: string; byName: string; store: string; boughtOn: string; got: ShopLine[]; needed: ShopLine[] }
+export interface ShopNews { id: string; byName: string; got: number; needed: number }
