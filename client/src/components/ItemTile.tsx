@@ -1,16 +1,17 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import type { Item } from '../../../shared/types.js'
 import { ItemPicture } from '../pictures.js'
 import { IconButton } from '../ui.js'
 
 /** The picture opens the item; the number turns the tile black with minus and plus. */
-export function ItemTile({ item, open, onOpen, onClose, adjust }: {
+export function ItemTile({ item, open, onOpen, onClose, adjust, style }: {
   item: Item
   open: boolean
   onOpen(): void
   onClose(): void
   adjust(id: string, delta: number): void
+  style: CSSProperties | undefined
 }) {
   const { id, name, quantity } = item
   const tile = useRef<HTMLLIElement>(null)
@@ -44,7 +45,7 @@ export function ItemTile({ item, open, onOpen, onClose, adjust }: {
   if (open) {
     const step = (delta: number) => () => adjust(id, delta)
     return (
-      <li ref={tile} className="tile tile-open">
+      <li ref={tile} className="tile tile-open" style={style}>
         <div className="tile-open-name">{name}</div>
         <div className="tile-open-number" data-testid="open-quantity" aria-live="polite">{quantity}</div>
         <div className="tile-open-buttons">
@@ -57,7 +58,7 @@ export function ItemTile({ item, open, onOpen, onClose, adjust }: {
     )
   }
   return (
-    <li ref={tile} className="tile">
+    <li ref={tile} className="tile" style={style}>
       <Link className="tile-link" to={`/item/${id}`} aria-label={name}>
         <span className="tile-picture"><ItemPicture item={item} /></span>
         <span className="tile-caption">

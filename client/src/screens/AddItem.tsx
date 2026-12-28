@@ -4,6 +4,7 @@ import type { Item } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { PhotoButton } from '../components/PhotoButton.js'
 import { chosenSectionId, SectionPicker, type SectionChoice } from '../components/SectionPicker.js'
+import { showLastPage } from '../components/SectionGrid.js'
 import { Stepper } from '../components/Stepper.js'
 import { useList } from '../list.js'
 import { ItemPicture } from '../pictures.js'
@@ -42,6 +43,7 @@ export function AddItem() {
       if (!name.trim()) throw new Error('The item name must be 1 to 80 characters.')
       const sectionId = await chosenSectionId(shown)
       const item = await api<Item>('POST', '/items', { name, quantity, sectionId })
+      showLastPage(sectionId ?? 'none')
       try {
         if (photo) await api('PUT', `/items/${item.id}/photo`, photo)
       } catch (err) {

@@ -209,7 +209,27 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
   overflow-wrap: anywhere;
   text-decoration: none;
 }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.grid { --gap: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin: 0; padding: 0; list-style: none; }
+/* Room inside the scrolling edge for the focus outline, which would be cut off. */
+.grid-paged {
+  margin: -4px;
+  padding: 4px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 4px;
+  scrollbar-width: none;
+}
+.grid-paged::-webkit-scrollbar { display: none; }
+.pages { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.dots { display: flex; gap: 8px; }
+.dot { width: 6px; height: 6px; border-radius: 3px; background: #D9DCE0; }
+.dot-current { background: #000000; }
+/* A finger swipes; these are for a mouse, and for wide screens. */
+.page-button { display: none; border: 1px solid #D9DCE0; }
+@media (min-width: 800px), (hover: hover) and (pointer: fine) {
+  .page-button { display: flex; }
+}
 .tile { position: relative; display: flex; flex-direction: column; min-width: 0; height: 142px; }
 .tile-link { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; border-radius: 4px; text-decoration: none; }
 .tile-link:hover { color: #000000; }
@@ -325,7 +345,7 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
   .title-row-section { justify-content: flex-start; margin-bottom: 6px; }
   .sections { gap: 24px; }
   .sections section { gap: 14px; }
-  .grid { gap: 20px; }
+  .grid { --gap: 20px; }
   .tile { height: 176px; }
   .tile-picture svg { height: 96px; }
   .item-top { margin: 0; border-radius: 4px; }

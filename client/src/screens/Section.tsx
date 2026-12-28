@@ -32,7 +32,7 @@ export function Section() {
             </Link>
           </div>
           <p className="count">{items.length} {items.length === 1 ? 'item' : 'items'}</p>
-          <SectionGrid name={name} addTo={addTo} items={items} tiles={tiles} adjust={adjust} />
+          <SectionGrid sectionId={id} name={name} addTo={addTo} items={items} tiles={tiles} adjust={adjust} />
         </>
       )}
     </Shell>
