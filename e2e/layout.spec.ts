@@ -153,3 +153,17 @@ test('the large item picture is a square in the middle', async ({ page }) => {
     expect(picture.x + picture.width / 2).toBeCloseTo(item.x + item.width / 2, 0)
   }
 })
+
+test('the add page has tiles of the same size as the items screen', async ({ page }) => {
+  await startHousehold(page)
+  await seed(page, 'Fruit', ['Bananas'])
+  for (const width of [320, 360, 390, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/')
+    await expect(page.locator('.tile')).toHaveCount(1)
+    const listed = await tileWidth(page)
+    await page.goto('/add')
+    await expect(page.locator('.tile')).toHaveCount(1)
+    expect(await tileWidth(page), `at ${width}`).toBeCloseTo(listed, 0)
+  }
+})
