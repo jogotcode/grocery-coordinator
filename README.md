@@ -27,6 +27,12 @@ The browser tests start their own server on port 3100 with an empty in-memory da
 
 The tests of the Postgres adapter are skipped unless `TEST_DATABASE_URL` points to a Postgres database they may write to.
 
+## Try-out build (no server)
+
+`npm run build:tryout` writes a static site to `dist/tryout`, for GitHub Pages or any file host, under any path.
+It has the real screens with a sample list, kept in the browser of that one device: no accounts, no sharing.
+`npm run test:tryout` builds it and runs its browser tests.
+
 ## Production
 
 ```sh

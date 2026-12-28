@@ -1,12 +1,13 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
+import {
+  BAD_PHOTO_MESSAGE, DELTA_MESSAGE, ITEM_NAME, MAX_PHOTO_BYTES, MAX_QUANTITY, QUANTITY_MESSAGE,
+} from '../shared/rules.js'
 import type { Item, ListData } from '../shared/types.js'
 import { guards } from './auth.js'
 import type { Db } from './db.js'
 import { AppError, checkId, isMissingReference, nameSchema, noHousehold, notFound, parse } from './errors.js'
 import { checkSection, listSections } from './sections.js'
-
-const MAX_PHOTO_BYTES = 1024 * 1024
 
 const PHOTO_TYPES: Record<string, (bytes: Buffer) => boolean> = {
   'image/jpeg': (b) => b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
@@ -46,22 +47,21 @@ async function getItem(db: Db, householdId: string, itemId: string): Promise<Ite
   return item
 }
 
-const itemName = nameSchema('The item name', 80)
-const quantityMessage = 'Quantity must be a whole number from 0 to 999.'
+const itemName = nameSchema(ITEM_NAME.label, ITEM_NAME.max)
 const sectionId = z.string('Choose a section.').nullable()
-const deltaMessage = 'The change must be a whole number from -999 to 999, and not 0.'
 
 const createBody = z.object({
   name: itemName,
-  quantity: z.int(quantityMessage).min(0, quantityMessage).max(999, quantityMessage),
+  quantity: z.int(QUANTITY_MESSAGE).min(0, QUANTITY_MESSAGE).max(MAX_QUANTITY, QUANTITY_MESSAGE),
   sectionId,
 }, 'Enter a name and a quantity.')
 
 const patchBody = z.object({ name: itemName.optional(), sectionId: sectionId.optional() }, 'Nothing to change.')
 
 const adjustBody = z.object({
-  delta: z.int(deltaMessage).min(-999, deltaMessage).max(999, deltaMessage).refine((n) => n !== 0, deltaMessage),
-}, deltaMessage)
+  delta: z.int(DELTA_MESSAGE).min(-MAX_QUANTITY, DELTA_MESSAGE).max(MAX_QUANTITY, DELTA_MESSAGE)
+    .refine((n) => n !== 0, DELTA_MESSAGE),
+}, DELTA_MESSAGE)
 
 /** An insert points at a household and maybe a section; either can be deleted meanwhile. */
 async function whatWentMissing(db: Db, householdId: string) {
@@ -153,7 +153,7 @@ export async function itemRoutes(app: FastifyInstance, opts: { db: Db }) {
       const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase()
       const bytes = req.body
       if (!Buffer.isBuffer(bytes) || !PHOTO_TYPES[type]?.(bytes)) {
-        throw new AppError(400, 'bad_photo', 'Choose a JPEG, PNG or WebP picture.')
+        throw new AppError(400, 'bad_photo', BAD_PHOTO_MESSAGE)
       }
       await db.tx(async (tx) => {
         // Locked, so the item cannot be removed between this check and the insert.

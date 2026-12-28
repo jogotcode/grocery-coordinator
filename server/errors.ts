@@ -1,5 +1,6 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
+import { nameMessage, NOT_FOUND_MESSAGE } from '../shared/rules.js'
 
 export class AppError extends Error {
   constructor(readonly statusCode: number, readonly code: string, message: string) {
@@ -7,7 +8,7 @@ export class AppError extends Error {
   }
 }
 
-export const notFound = () => new AppError(404, 'not_found', 'That was not found.')
+export const notFound = () => new AppError(404, 'not_found', NOT_FOUND_MESSAGE)
 
 export const noHousehold = () => new AppError(409, 'no_household', 'Join or start a household first.')
 
@@ -44,7 +45,7 @@ export function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 export const hasNoNul = (value: string) => !value.includes('\u0000')
 
 export function nameSchema(label: string, max: number) {
-  const message = `${label} must be 1 to ${max} characters.`
+  const message = nameMessage(label, max)
   return z.string(message).trim().min(1, message).max(max, message).refine(hasNoNul, message)
 }
 

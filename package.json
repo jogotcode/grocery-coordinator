@@ -13,10 +13,12 @@
     "build": "npm run build:server && npm run build:client",
     "build:server": "rm -rf dist/server dist/shared && tsc -p tsconfig.build.json && cp server/schema.sql dist/server/schema.sql",
     "build:client": "vite build --config client/vite.config.ts",
+    "build:tryout": "vite build --config client/vite.config.ts --mode tryout",
     "start": "node dist/server/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p client/tsconfig.json",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:tryout": "npm run build:tryout && playwright test -c playwright.tryout.config.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

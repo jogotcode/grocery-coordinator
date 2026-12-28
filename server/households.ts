@@ -2,6 +2,7 @@ import type { FastifyInstance, RouteShorthandOptions } from 'fastify'
 import { randomInt } from 'node:crypto'
 import { z } from 'zod'
 import { cleanInviteCode } from '../shared/inviteCode.js'
+import { BAD_CODE_MESSAGE } from '../shared/rules.js'
 import type { Me, Member } from '../shared/types.js'
 import { guards } from './auth.js'
 import type { Db } from './db.js'
@@ -11,7 +12,7 @@ const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
 const newCode = () => Array.from({ length: 6 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('')
 
-const badCode = () => new AppError(404, 'bad_code', 'That invite code does not match a household.')
+const badCode = () => new AppError(404, 'bad_code', BAD_CODE_MESSAGE)
 const alreadyIn = () => new AppError(409, 'already_in_household', 'You are already in a household.')
 
 export async function getMe(db: Db, userId: string): Promise<Me> {

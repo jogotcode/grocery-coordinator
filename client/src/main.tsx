@@ -5,16 +5,16 @@ import '@fontsource/tenor-sans/400.css'
 import './styles.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router'
 import { App } from './App.js'
+import { Router } from './router.js'
 import { SessionProvider } from './session.js'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
+    <Router>
       <SessionProvider>
         <App />
       </SessionProvider>
-    </BrowserRouter>
+    </Router>
   </StrictMode>,
 )
