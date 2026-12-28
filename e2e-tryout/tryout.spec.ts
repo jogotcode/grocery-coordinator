@@ -188,3 +188,89 @@ test('the same build works from another path, with everything relative', async (
   for (const link of links) expect(link).toMatch(/^\.\//)
   expect(existsSync('dist/tryout/.nojekyll')).toBe(true)
 })
+
+const another = (page: Page) => page.getByRole('button', { name: 'Add another' })
+const put = (page: Page, name: string) => page.getByRole('button', { name: `Put ${name} in To be added` })
+const toAdd = async (page: Page) => {
+  await page.getByRole('link', { name: 'Add an item' }).filter({ visible: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Add an item' })).toBeVisible()
+}
+
+test('several items are added at once, and remembered as frequent ones', async ({ page }) => {
+  await open(page)
+  await toAdd(page)
+  const frequent = page.getByRole('region', { name: 'Frequent additions' })
+  // The sample list counts once each.
+  await expect(frequent.locator('.tile')).toHaveCount(9)
+
+  await page.getByLabel('Item', { exact: true }).fill('Rice')
+  await page.getByRole('button', { name: 'New section' }).click()
+  await page.getByLabel('Section name').fill('Pantry')
+  await page.locator('input[type=file]').setInputFiles(await picture(page))
+  await expect(page.getByRole('img', { name: 'Chosen photo' })).toBeVisible()
+  await another(page).click()
+  await page.getByLabel('Item', { exact: true }).fill(' surface  CLEANER ')
+  await another(page).click()
+  await put(page, 'Milk').click()
+  await page.getByRole('button', { name: 'Add 3 items to household' }).click()
+  await expect(items(page)).toBeVisible()
+
+  await page.reload()
+  await expect(number(page, 'Rice', 1)).toBeVisible()
+  await expect(number(page, 'Surface cleaner', 2)).toBeVisible()
+  await expect(number(page, 'Milk', 3)).toBeVisible()
+  await expect(page.locator('.tile')).toHaveCount(10)
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Fruit', 'Cleaning', 'Dairy', 'Pantry'])
+  await loaded(page, '.tile img')
+
+  // Removed, it stays among the frequent ones.
+  await tile(page, 'Milk').click()
+  await page.getByRole('button', { name: 'Remove item' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove item' }).click()
+  await toAdd(page)
+  await expect(frequent.locator('.tile').first()).toHaveText('Milk')
+  await expect(frequent.locator('.tile').nth(1)).toHaveText('surface CLEANER')
+
+  // Start over forgets the history and the group.
+  await put(page, 'Milk').click()
+  await page.getByRole('button', { name: 'Back to items' }).click()
+  await page.getByRole('link', { name: 'Members' }).click()
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Start over' }).click()
+  await expect(items(page)).toBeVisible()
+  await toAdd(page)
+  await expect(page.getByRole('region', { name: 'To be added' })).toHaveCount(0)
+  await expect(frequent.locator('.tile').first()).toHaveText('Butter')
+  await expect(put(page, 'Rice')).toHaveCount(0)
+})
+
+test('a list saved by the first try-out is kept, and counted once', async ({ page }) => {
+  // A page of the same site that runs nothing, to write the old database before the app opens it.
+  await page.route('**/blank', (route) => route.fulfill({ contentType: 'text/html', body: '<link rel="icon" href="data:,">' }))
+  await page.goto('./blank')
+  await page.evaluate(`new Promise((done, fail) => {
+    const request = indexedDB.open('grocery-coordinator-tryout', 1)
+    request.onupgradeneeded = () => {
+      const db = request.result
+      db.createObjectStore('sections', { keyPath: 'id', autoIncrement: true })
+      db.createObjectStore('items', { keyPath: 'id', autoIncrement: true })
+      db.createObjectStore('photos', { keyPath: 'itemId' })
+      db.createObjectStore('meta')
+    }
+    request.onerror = () => fail(request.error)
+    request.onsuccess = () => {
+      const tx = request.result.transaction(['items', 'meta'], 'readwrite')
+      tx.objectStore('items').add({ name: 'Oat milk', quantity: 4, sectionId: null, photoVersion: null })
+      tx.objectStore('meta').put(new Date().toISOString(), 'since')
+      tx.oncomplete = () => { request.result.close(); done() }
+    }
+  })`)
+  await open(page)
+  await expect(number(page, 'Oat milk', 4)).toBeVisible()
+  await expect(page.locator('.tile')).toHaveCount(1)
+  await toAdd(page)
+  await expect(page.getByRole('region', { name: 'Frequent additions' }).locator('.tile')).toHaveText(['Oat milk'])
+  await put(page, 'Oat milk').click()
+  await page.getByRole('button', { name: 'Add to household' }).click()
+  await expect(number(page, 'Oat milk', 5)).toBeVisible()
+})

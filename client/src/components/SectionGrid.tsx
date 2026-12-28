@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { Link } from 'react-router'
 import { NO_SECTION } from '../../../shared/noSection.js'
 import type { Item } from '../../../shared/types.js'
+import { ItemPicture } from '../pictures.js'
 import { Icon, IconButton } from '../ui.js'
 import { ItemTile } from './ItemTile.js'
 
@@ -140,17 +141,18 @@ export function SectionGrid({ sectionId, name, addTo, items, tiles, adjust, page
 
   return (
     <div>
-      <ul ref={pager.list} className={several ? 'grid grid-paged' : 'grid'}
+      <ul ref={pager.list} className={!paged ? 'grid grid-free' : several ? 'grid grid-paged' : 'grid'}
         style={several ? { gridTemplateColumns: `repeat(${pager.pages * 3}, calc((100% - 2 * var(--gap)) / 3))` } : undefined}
         onScroll={several ? scrolled : undefined} onTouchStart={pager.taken} onWheel={pager.taken}
         onFocus={pager.focused}>
         {items.map((item, index) => (
-          <ItemTile key={item.id} item={item} adjust={adjust} open={tiles.openId === item.id}
+          <ItemTile key={item.id} id={item.id} name={item.name} quantity={item.quantity} to={`/item/${item.id}`}
+            picture={<ItemPicture item={item} />} open={tiles.openId === item.id}
             onOpen={() => tiles.setOpenId(item.id)} onClose={tiles.close}
-            style={several ? place(index) : undefined} />
+            onStep={(delta) => adjust(item.id, delta)} style={several ? place(index) : undefined} />
         ))}
         {items.length === 0 && (
-          <li className="tile">
+          <li className="tile tile-shape">
             <Link className="tile-add" to={addTo}>
               <Icon name="plus" />
               <span>{addLabel(name)}</span>

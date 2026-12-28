@@ -1,19 +1,20 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { Item } from '../../../shared/types.js'
-import { ItemPicture } from '../pictures.js'
 import { IconButton } from '../ui.js'
 
-/** The picture opens the item; the number turns the tile black with minus and plus. */
-export function ItemTile({ item, open, onOpen, onClose, adjust, style }: {
-  item: Item
+/** The number turns the tile black with minus and plus; with `to`, the picture opens the item. */
+export function ItemTile({ id, name, quantity, to, picture, open, onOpen, onClose, onStep, style }: {
+  id: string
+  name: string
+  quantity: number
+  to?: string
+  picture: ReactNode
   open: boolean
   onOpen(): void
   onClose(): void
-  adjust(id: string, delta: number): void
-  style: CSSProperties | undefined
+  onStep(delta: number): void
+  style?: CSSProperties | undefined
 }) {
-  const { id, name, quantity } = item
   const tile = useRef<HTMLLIElement>(null)
   const number = useRef<HTMLButtonElement>(null)
   const refocus = useRef(false)
@@ -43,30 +44,37 @@ export function ItemTile({ item, open, onOpen, onClose, adjust, style }: {
   }, [open, onClose])
 
   if (open) {
-    const step = (delta: number) => () => adjust(id, delta)
+    const step = (delta: number) => () => onStep(delta)
     return (
-      <li ref={tile} className="tile tile-open" style={style}>
-        <div className="tile-open-name">{name}</div>
-        <div className="tile-open-number" data-testid="open-quantity" aria-live="polite">{quantity}</div>
-        <div className="tile-open-buttons">
-          <IconButton label={`Remove one: ${name}`} icon="minus" onDark
-            aria-disabled={quantity <= 0} onClick={step(-1)} />
-          <IconButton label={`Add one: ${name}`} icon="plus" onDark data-plus
-            aria-disabled={quantity >= 999} onClick={step(1)} />
+      <li ref={tile} className="tile tile-shape tile-open" style={style} data-id={id}>
+        <div className="tile-face">
+          <div className="tile-open-name">{name}</div>
+          <div className="tile-open-number" data-testid="open-quantity" aria-live="polite">{quantity}</div>
+          <div className="tile-open-buttons">
+            <IconButton label={`Remove one: ${name}`} icon="minus" onDark
+              aria-disabled={quantity <= 0} onClick={step(-1)} />
+            <IconButton label={`Add one: ${name}`} icon="plus" onDark data-plus
+              aria-disabled={quantity >= 999} onClick={step(1)} />
+          </div>
         </div>
       </li>
     )
   }
+  const closed = (
+    <>
+      <span className="tile-picture">{picture}</span>
+      <span className="tile-caption">
+        <span className="tile-name">{name}</span>
+        {/* Holds the number's room, so the name stops short of it. */}
+        <span className="tile-number-space" aria-hidden="true">{quantity}</span>
+      </span>
+    </>
+  )
   return (
-    <li ref={tile} className="tile" style={style}>
-      <Link className="tile-link" to={`/item/${id}`} aria-label={name}>
-        <span className="tile-picture"><ItemPicture item={item} /></span>
-        <span className="tile-caption">
-          <span className="tile-name">{name}</span>
-          {/* Holds the number's room, so the name stops short of it. */}
-          <span className="tile-number-space" aria-hidden="true">{quantity}</span>
-        </span>
-      </Link>
+    <li ref={tile} className="tile" style={style} data-id={id}>
+      {to
+        ? <Link className="tile-link" to={to} aria-label={name}>{closed}</Link>
+        : <div className="tile-link">{closed}</div>}
       <button ref={number} type="button" className="tile-number" onClick={onOpen}
         aria-label={`${name}: ${quantity}, change quantity`}>
         <span>{quantity}</span>

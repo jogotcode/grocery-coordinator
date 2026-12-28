@@ -1,12 +1,15 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
+import { cleanName } from '../shared/names.js'
 import {
-  BAD_PHOTO_MESSAGE, DELTA_MESSAGE, ITEM_NAME, MAX_PHOTO_BYTES, MAX_QUANTITY, QUANTITY_MESSAGE,
+  ADDITIONS_LIMIT, BAD_PHOTO_MESSAGE, BATCH_MAX, BATCH_MESSAGE, BATCH_QUANTITY_MESSAGE, DELTA_MESSAGE, ITEM_NAME,
+  MAX_PHOTO_BYTES, MAX_QUANTITY, QUANTITY_MESSAGE, REQUEST_ID_MESSAGE,
 } from '../shared/rules.js'
-import type { Item, ListData } from '../shared/types.js'
+import type { Addition, Item, ListData } from '../shared/types.js'
+import { addItems, lockForAdding } from './additions.js'
 import { guards } from './auth.js'
 import type { Db } from './db.js'
-import { AppError, checkId, isMissingReference, nameSchema, noHousehold, notFound, parse } from './errors.js'
+import { AppError, checkId, isMissingReference, nameSchema, notFound, parse } from './errors.js'
 import { checkSection, listSections } from './sections.js'
 import { latestNews, receiptNames } from './shops.js'
 
@@ -57,6 +60,15 @@ const createBody = z.object({
   sectionId,
 }, 'Enter a name and a quantity.')
 
+const batchBody = z.object({
+  requestId: z.guid(REQUEST_ID_MESSAGE),
+  items: z.array(z.object({
+    name: itemName,
+    quantity: z.int(BATCH_QUANTITY_MESSAGE).min(1, BATCH_QUANTITY_MESSAGE).max(MAX_QUANTITY, BATCH_QUANTITY_MESSAGE),
+    sectionId,
+  }, BATCH_MESSAGE), BATCH_MESSAGE).min(1, BATCH_MESSAGE).max(BATCH_MAX, BATCH_MESSAGE),
+}, BATCH_MESSAGE)
+
 const patchBody = z.object({ name: itemName.optional(), sectionId: sectionId.optional() }, 'Nothing to change.')
 
 const adjustBody = z.object({
@@ -64,10 +76,9 @@ const adjustBody = z.object({
     .refine((n) => n !== 0, DELTA_MESSAGE),
 }, DELTA_MESSAGE)
 
-/** An insert points at a household and maybe a section; either can be deleted meanwhile. */
-async function whatWentMissing(db: Db, householdId: string) {
-  const [household] = await db.query('SELECT 1 FROM households WHERE id = $1', [householdId])
-  return household ? notFound() : noHousehold()
+/** The household is locked while adding, so only a section can have gone meanwhile. */
+const sectionGone = (err: unknown): never => {
+  throw isMissingReference(err) ? notFound() : err
 }
 
 type ById = { Params: { id: string } }
@@ -86,15 +97,51 @@ export async function itemRoutes(app: FastifyInstance, opts: { db: Db }) {
 
   app.post('/api/items', member, async (req, reply) => {
     const body = parse(createBody, req.body)
-    await checkSection(db, req.householdId, body.sectionId)
-    const [row] = await db.query<{ id: string }>(
-      'INSERT INTO items (household_id, section_id, name, quantity) VALUES ($1, $2, $3, $4) RETURNING id',
-      [req.householdId, body.sectionId, body.name, body.quantity],
-    ).catch(async (err) => {
-      throw isMissingReference(err) ? await whatWentMissing(db, req.householdId) : err
-    })
+    const id = await db.tx(async (tx) => {
+      await lockForAdding(tx, req.householdId)
+      await checkSection(tx, req.householdId, body.sectionId)
+      return (await addItems(tx, req.householdId, [body]))[0]!
+    }).catch(sectionGone)
     reply.code(201)
-    return getItem(db, req.householdId, row!.id)
+    return getItem(db, req.householdId, id)
+  })
+
+  app.post('/api/items/batch', member, async (req, reply) => {
+    const { requestId, items } = parse(batchBody, req.body)
+    const { ids, again } = await db.tx(async (tx) => {
+      // Also makes a second send of one request wait for the first.
+      await lockForAdding(tx, req.householdId)
+      const [done] = await tx.query<{ item_ids: string[] }>(
+        'SELECT item_ids FROM batches WHERE household_id = $1 AND request_id = $2',
+        [req.householdId, requestId],
+      )
+      if (done) return { ids: done.item_ids, again: true }
+      for (const id of new Set(items.map((item) => item.sectionId))) await checkSection(tx, req.householdId, id)
+      const ids = await addItems(tx, req.householdId, items)
+      await tx.query('INSERT INTO batches (household_id, request_id, item_ids) VALUES ($1, $2, $3)',
+        [req.householdId, requestId, ids])
+      return { ids, again: false }
+    }).catch(sectionGone)
+    const all = new Map((await selectItems(db, req.householdId)).map((item) => [item.id, item]))
+    reply.code(again ? 200 : 201)
+    // Each in its place: an item removed since is a null.
+    return { items: ids.map((id) => all.get(id) ?? null) }
+  })
+
+  app.get('/api/additions', member, async (req): Promise<{ additions: Addition[] }> => {
+    const rows = await db.query<{ key: string; name: string; section_id: string | null }>(
+      `SELECT key, name, section_id FROM additions WHERE household_id = $1
+       ORDER BY count DESC, last_added DESC, key LIMIT $2`,
+      [req.householdId, ADDITIONS_LIMIT],
+    )
+    const photos = new Map<string, string>()
+    for (const item of await selectItems(db, req.householdId)) {
+      const key = cleanName(item.name)
+      if (item.photoUrl && !photos.has(key)) photos.set(key, item.photoUrl)
+    }
+    return {
+      additions: rows.map((row) => ({ name: row.name, sectionId: row.section_id, photoUrl: photos.get(row.key) ?? null })),
+    }
   })
 
   app.patch<ById>('/api/items/:id', member, async (req) => {

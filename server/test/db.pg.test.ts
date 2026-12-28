@@ -77,6 +77,27 @@ describe.skipIf(!url)('the Postgres adapter', () => {
     await app.close()
   })
 
+  test('people adding the same names at once make one item of each, without deadlock', async () => {
+    const app = await buildApp({ db, rateLimit: false })
+    const { token } = await founder(app)
+    const entry = (name: string) => ({ name, quantity: 1, sectionId: null })
+    const results = await Promise.all(Array.from({ length: 20 }, (_, n) => {
+      const items = n % 2 ? [entry('Tea'), entry('Salt')] : [entry('salt'), entry(' TEA ')]
+      return call(app, token, 'POST', '/api/items/batch', { requestId: randomUUID(), items })
+    }))
+    expect(results.map((r) => r.statusCode)).toEqual(Array(20).fill(201))
+    // And one request sent many times at once.
+    const requestId = randomUUID()
+    const same = await Promise.all(Array.from({ length: 10 }, () =>
+      call(app, token, 'POST', '/api/items/batch', { requestId, items: [entry('Oil')] })))
+    expect(same.map((r) => r.statusCode).sort()).toEqual([...Array(9).fill(200), 201])
+    const list = await call(app, token, 'GET', '/api/list')
+    const items = (list.json().items as { name: string; quantity: number }[])
+      .map((item) => [item.name.toLowerCase(), item.quantity]).sort()
+    expect(items).toEqual([['oil', 1], ['salt', 20], ['tea', 20]])
+    await app.close()
+  })
+
   test('a connection lost during a transaction fails it, and the pool keeps working', async () => {
     const lost = db.tx(async (tx) => {
       const [backend] = await tx.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')

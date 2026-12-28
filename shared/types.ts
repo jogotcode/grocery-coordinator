@@ -22,3 +22,7 @@ export interface ShopLine { itemId: string | null; name: string; photoUrl: strin
  */
 export interface Shop { id: string; byName: string; store: string; boughtOn: string; got: ShopLine[]; needed: ShopLine[] }
 export interface ShopNews { id: string; byName: string; got: number; needed: number }
+
+export interface NewItem { name: string; quantity: number; sectionId: string | null }
+/** Something added before, for adding again. */
+export interface Addition { name: string; sectionId: string | null; photoUrl: string | null }

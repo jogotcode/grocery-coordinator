@@ -21,3 +21,11 @@ export const PRICE_MESSAGE = 'A price must be from 0 to 10,000.00.'
 export const RECEIPT_TEXT_MESSAGE = 'A receipt line must be at most 120 characters.'
 export const SHOP_DATE_MESSAGE = 'Enter the date of the shop. It cannot be in the future.'
 export const ITEM_GONE_MESSAGE = 'An item on this receipt is no longer on your list. Check the receipt again.'
+
+/** How many items one "Add to household" can carry. */
+export const BATCH_MAX = 50
+export const BATCH_MESSAGE = `Add 1 to ${BATCH_MAX} items at once.`
+export const BATCH_QUANTITY_MESSAGE = 'Each quantity must be a whole number from 1 to 999.'
+export const REQUEST_ID_MESSAGE = 'That request could not be read.'
+/** How many past additions the list of frequent ones can draw from. */
+export const ADDITIONS_LIMIT = 30

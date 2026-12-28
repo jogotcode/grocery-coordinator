@@ -24,8 +24,8 @@ function Details({ id }: { id: string }) {
   const [dialog, setDialog] = useState<'move' | 'remove' | null>(null)
   const [leaving, setLeaving] = useState(false)
   const item = data?.items.find((one) => one.id === id)
-  // Set by the add screen when the item was saved but its photo was not.
-  const notice = (location.state as { notice?: string } | null)?.notice
+  // Set by the add screen when the item was saved but its photo was not; `photoUrl` is what it had then.
+  const unsent = location.state as { notice?: string; photoUrl?: string | null } | null
 
   /** Saves, then shows what the server now holds, including that the item is gone. */
   async function save(request: () => Promise<unknown>) {
@@ -72,7 +72,7 @@ function Details({ id }: { id: string }) {
   return (
     <Shell active="items" focused problem={problem}>
       <div className="item">
-        <div className={item.photoUrl ? 'item-top has-photo' : 'item-top'}>
+        <div className="item-top">
           <IconButton className="item-back" label="Back to items" icon="back" onClick={back} />
           <div className="item-picture">
             {item.photoUrl
@@ -90,7 +90,7 @@ function Details({ id }: { id: string }) {
           <Stepper quantity={item.quantity} onStep={(delta) => adjust(id, delta)}
             minusLabel={`Remove one: ${item.name}`} plusLabel={`Add one: ${item.name}`} />
         </div>
-        <ErrorText>{photo.error || (item.photoUrl ? null : notice)}</ErrorText>
+        <ErrorText>{photo.error || (item.photoUrl === unsent?.photoUrl ? unsent?.notice : null)}</ErrorText>
         <div className="item-actions">
           <Button variant="outline" onClick={() => setDialog('move')}>Move to section</Button>
           <Button variant="outline" onClick={() => setDialog('remove')}>Remove item</Button>

@@ -1,5 +1,9 @@
 /* Colors: #FFFFFF background, #F0F1F3 tiles, #000000 text and buttons,
-   #49586B numbers, #5A5F66 secondary text, #D9DCE0 lines. */
+   #49586B numbers, #5A5F66 secondary text, #D9DCE0 lines.
+   Section outlines have their own six, in outlines.ts. */
+
+/* A tile is the same size on a phone and a computer; a box holds three, with its padding and outline. */
+:root { --tile: 108px; --gap: 8px; --inset: 24px; --box: calc(3 * var(--tile) + 2 * var(--gap) + var(--inset)); }
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -190,14 +194,23 @@ dialog .picker { margin: 16px 0 20px; }
 dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dialog-actions { display: flex; flex-direction: column; gap: 10px; }
 
-/* Item grids: always three to a row */
+/* Item grids: a box is three tiles wide */
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .title-row .heading { min-width: 0; }
 .title-row-section { margin-bottom: 6px; }
 .title-button { width: auto; height: 48px; padding: 0 28px; }
 .computer-only { display: none; }
-.sections { display: flex; flex-direction: column; gap: 20px; }
-.sections section { display: flex; flex-direction: column; gap: 10px; }
+/* Side by side as there is room, and never more than four, for the outline colors. */
+.sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(0, var(--box)));
+  justify-content: center;
+  align-items: start;
+  gap: 16px;
+  max-width: calc(4 * var(--box) + 3 * 16px);
+}
+.sections section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.box { padding: 10px; border: 2px solid var(--outline); border-radius: 12px; }
 /* A 44px target that takes only the heading's line in the layout. */
 .section-link {
   display: inline-flex;
@@ -206,10 +219,13 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
   max-width: 100%;
   min-height: 44px;
   margin: -10px 0;
+  padding: 10px 0; /* taken back by the margin, also when the name takes two lines */
   overflow-wrap: anywhere;
   text-decoration: none;
 }
-.grid { --gap: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin: 0; padding: 0; list-style: none; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin: 0; padding: 0; list-style: none; }
+/* As many to a row as fit, and at least three. */
+.grid-free { grid-template-columns: repeat(auto-fill, min(var(--tile), calc((100% - 2 * var(--gap)) / 3))); justify-content: center; }
 /* Room inside the scrolling edge for the focus outline, which would be cut off. */
 .grid-paged {
   margin: -4px;
@@ -230,13 +246,16 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 @media (min-width: 800px), (hover: hover) and (pointer: fine) {
   .page-button { display: flex; }
 }
-.tile { position: relative; display: flex; flex-direction: column; min-width: 0; height: 142px; }
-.tile-link { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; border-radius: 4px; text-decoration: none; }
+.tile { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.tile-link { display: flex; flex-direction: column; gap: 8px; border-radius: 4px; text-decoration: none; }
 .tile-link:hover { color: #000000; }
-.tile-picture, .tile-add { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; border-radius: 4px; background: #F0F1F3; }
-.tile-picture { overflow: hidden; }
-.tile-picture svg { height: 72px; max-width: 100%; }
-.tile-picture img { width: 100%; height: 100%; object-fit: cover; }
+.tile-picture, .tile-add { display: flex; align-items: center; justify-content: center; border-radius: 4px; background: #F0F1F3; }
+.tile-picture { position: relative; aspect-ratio: 1; min-height: 0; overflow: hidden; }
+.tile-picture svg { width: 82%; height: auto; }
+.tile-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Exactly the room of a picture and its caption, for what fills a tile in one piece. */
+.tile-shape { display: block; }
+.tile-shape::before { content: ''; display: block; padding-bottom: calc(100% + 29px); }
 .letter { font: 400 40px/1 'Tenor Sans', 'Gill Sans', sans-serif; color: #000000; }
 .tile-caption { display: flex; align-items: baseline; gap: 4px; height: 21px; }
 .tile-name { flex: 1; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
@@ -257,11 +276,12 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
   background: transparent;
   color: #49586B;
 }
-.tile-add { flex-direction: column; gap: 8px; padding: 8px; font-size: 13px; font-weight: 500; text-align: center; text-decoration: none; overflow-wrap: anywhere; overflow: hidden; }
-.tile-open { align-items: center; justify-content: space-between; padding: 12px 2px 6px; border-radius: 4px; background: #000000; color: #FFFFFF; }
+.tile-add { position: absolute; inset: 0; flex-direction: column; gap: 8px; padding: 8px; overflow: hidden; font-size: 13px; font-weight: 500; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.tile-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 8px 0 4px; }
+.tile-open { border-radius: 4px; background: #000000; color: #FFFFFF; }
 .tile-open-name { max-width: 100%; padding: 0 4px; overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.tile-open-number { font: 400 36px/1 'Tenor Sans', 'Gill Sans', sans-serif; }
-.tile-open-buttons { display: flex; justify-content: center; column-gap: clamp(0px, calc(100% - 88px), 6px); width: 100%; }
+.tile-open-number { font: 400 32px/1 'Tenor Sans', 'Gill Sans', sans-serif; }
+.tile-open-buttons { display: flex; justify-content: center; column-gap: clamp(0px, calc((100% - 88px) / 3), 6px); width: 100%; }
 .tile-open :focus-visible { outline-color: #FFFFFF; }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 64px 0; }
 .empty .button { width: auto; padding: 0 28px; }
@@ -272,29 +292,22 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .shell-focused main { display: flex; flex-direction: column; }
 /* The design leaves 20px under the buttons, not the usual 24. */
 .item { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; margin-bottom: -4px; }
-.item-top { display: flex; flex-direction: column; margin: -24px -20px 0; padding: 12px 20px 4px; background: #F0F1F3; }
+.item-top { display: flex; flex-direction: column; margin-top: -12px; }
 .item-back { align-self: flex-start; margin-left: -12px; }
-.item-picture { display: flex; align-items: center; justify-content: center; height: 168px; }
-.item-picture svg { height: 168px; max-width: 100%; }
-.item-picture img { max-width: 100%; max-height: 168px; border-radius: 4px; }
+.item-picture, .add-preview { position: relative; display: flex; flex: none; align-self: center; align-items: center; justify-content: center; aspect-ratio: 1; overflow: hidden; border-radius: 4px; background: #F0F1F3; }
+.item-picture { width: min(240px, 100%); }
+.add-preview { width: min(144px, 100%); }
+.item-picture svg, .add-preview svg { width: 82%; height: auto; }
+.item-picture img, .add-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .item-picture .letter, .add-preview .letter { font-size: 80px; }
 .photo-button { align-self: center; min-width: 44px; }
-/* Over a drawing or letter the button sits in the empty space, so the area keeps the design's height. */
-.item-top:not(.has-photo) { padding-bottom: 0; }
-.item-top:not(.has-photo) .item-picture { margin-bottom: 24px; }
-.item-top:not(.has-photo) .photo-button { margin-top: -44px; }
-.add-picture:not(.has-photo) { position: relative; }
-.add-picture:not(.has-photo) .photo-button { position: absolute; bottom: 0; }
 .item-row { display: flex; align-items: center; gap: 12px; margin: 22px 0 20px; }
 .item-title { flex: 1; min-width: 0; }
 .item-section { margin-top: 4px; color: #5A5F66; overflow-wrap: anywhere; }
 .item-actions { display: flex; gap: 12px; margin-top: auto; padding-top: 14px; }
 .item-actions .button { flex: 1; height: 46px; padding: 0 8px; border-color: #D9DCE0; border-radius: 23px; font-size: 14px; font-weight: 500; }
 .add { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; }
-.add-picture { display: flex; flex: none; flex-direction: column; align-items: center; height: 180px; margin: 20px 0; border-radius: 4px; background: #F0F1F3; }
-.add-preview { display: flex; flex: 1; align-items: center; justify-content: center; width: 100%; min-height: 0; }
-.add-preview svg { height: 130px; max-width: 100%; }
-.add-preview img { max-width: 100%; max-height: 130px; border-radius: 4px; }
+.add-picture { display: flex; flex: none; flex-direction: column; align-items: center; margin: 16px 0 4px; }
 .how-many { display: flex; align-items: center; justify-content: space-between; margin: 22px 0; font-weight: 500; }
 .how-many .stepper { gap: 20px; }
 .picker { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -303,12 +316,29 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-width: 44px; max-width: 100%; min-height: 44px; padding: 0 16px; border: 1px solid #D9DCE0; border-radius: 22px; background: transparent; color: #000000; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
 .chip[aria-pressed='true'] { border-color: #000000; background: #000000; color: #FFFFFF; }
-.add .actions { padding-bottom: 0; }
-.add > .error { margin-top: 16px; }
+.add-fields { padding-bottom: 16px; }
+.add-another { gap: 8px; margin-top: 20px; }
+.add .error { margin-top: 16px; }
+.add-group { margin-top: 24px; }
+.add-group h2 { margin-bottom: 12px; }
+/* No box here, but the tiles are the size they are inside one. */
+.add-group .grid { grid-template-columns: repeat(auto-fill, min(var(--tile), calc((100% - var(--inset) - 2 * var(--gap)) / 3))); justify-content: start; }
+.add-group button.tile-link { width: 100%; padding: 0; border: 0; background: transparent; color: #000000; text-align: left; }
+/* Stays in reach while the groups above it scroll. */
+.add-send { position: sticky; z-index: 1; bottom: 0; margin: auto 0 -24px; padding: 12px 0 16px; border-top: 1px solid #D9DCE0; background: #FFFFFF; }
+.add-send .error { margin: 0 0 12px; }
+.add :is(input, button) { scroll-margin-bottom: 100px; }
 
 @media (max-width: 799px) {
+  .shell-tiles main { padding-inline: 12px; }
   .shell-focused nav { display: none; }
   .shell-focused .problem { bottom: 12px; }
+}
+
+@media (max-width: 359px) {
+  :root { --gap: 4px; --inset: 16px; }
+  .shell-tiles main { padding-inline: 8px; }
+  .box { padding: 6px; }
 }
 
 @media (min-width: 800px) {
@@ -343,13 +373,8 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
   .computer-only { display: flex; }
   .title-row { margin-bottom: 24px; }
   .title-row-section { justify-content: flex-start; margin-bottom: 6px; }
-  .sections { gap: 24px; }
-  .sections section { gap: 14px; }
-  .grid { --gap: 20px; }
-  .tile { height: 176px; }
-  .tile-picture svg { height: 96px; }
-  .item-top { margin: 0; border-radius: 4px; }
-  .add .actions { margin-top: 24px; padding-top: 0; }
+  .sections, .grid-free { justify-content: start; }
+  .item-top { margin: 0; }
 
   .members { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px; }
   .invite, .account { max-width: 420px; }

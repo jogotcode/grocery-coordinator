@@ -57,7 +57,9 @@ test('an empty name adds nothing, not even the new section', async ({ page }) =>
   await page.goto('/add')
   await page.getByRole('button', { name: 'New section' }).click()
   await page.getByLabel('Section name').fill('Fruit')
-  await page.getByRole('button', { name: 'Add to household' }).click()
+  await expect(page.getByRole('button', { name: 'Add to household' })).toBeDisabled()
+  await page.getByLabel('Item', { exact: true }).press('Enter')
+  await page.getByRole('button', { name: 'Add another' }).click()
   await expect(page.getByRole('alert')).toHaveText('The item name must be 1 to 80 characters.')
   expect((await (await page.request.get('/api/list')).json()).sections).toEqual([])
 })
@@ -510,7 +512,10 @@ test('long names and 999 fit at 360 px', async ({ page }) => {
   const boxes = await Promise.all((await page.locator('.tile').all()).map((t) => t.boundingBox()))
   expect(boxes).toHaveLength(3)
   expect(new Set(boxes.map((box) => box!.y)).size).toBe(1)
-  for (const box of boxes) expect(box!.width).toBeLessThan(100)
+  for (const box of boxes) {
+    expect(box!.width).toBeGreaterThanOrEqual(98)
+    expect(box!.width).toBeLessThan(100)
+  }
 
   await expectTapTargets(page)
   await number(page, long, 999).click()
@@ -675,8 +680,9 @@ test('the page stays through a poll, a tap and a visit to an item', async ({ pag
   const { ids } = await seedMany(page, 30)
   await page.reload()
   await showPage(page, 2)
-  await expect.poll(() => scrolled(page)).toBe(362)
-  const at = 362
+  // Three tiles and three gaps: the width of one page, and the gap before the next.
+  await expect.poll(() => scrolled(page)).toBe(348)
+  const at = 348
   await page.request.post(`/api/items/${ids[13]}/adjust`, { data: { delta: 1 } })
   await expect(number(page, 'Item 14', 2)).toBeVisible({ timeout: 6000 })
   await number(page, 'Item 15', 1).click()

@@ -1,25 +1,19 @@
 import { Link } from 'react-router'
-import { NO_SECTION } from '../../../shared/noSection.js'
 import { SectionGrid, useOpenTile } from '../components/SectionGrid.js'
+import { groupsOf } from '../groups.js'
 import { useList } from '../list.js'
+import { outlineStyle } from '../outlines.js'
 import { buttonClass, ErrorText, Heading, Icon, Shell } from '../ui.js'
 
 export function Items() {
   const { data, error, problem, adjust, removed } = useList()
   const tiles = useOpenTile(data?.items, data?.items, removed)
 
-  const groups = data?.sections.map((section) => ({
-    id: section.id,
-    name: section.name,
-    addTo: `/add?section=${section.id}`,
-    items: data.items.filter((item) => item.sectionId === section.id),
-  })) ?? []
-  const loose = data?.items.filter((item) => !data.sections.some((section) => section.id === item.sectionId)) ?? []
-  if (loose.length) groups.push({ id: 'none', name: NO_SECTION, addTo: '/add', items: loose })
+  const groups = data ? groupsOf(data) : []
   const empty = data !== null && groups.length === 0
 
   return (
-    <Shell active="items" problem={problem}>
+    <Shell active="items" tiles problem={problem}>
       <div className="title-row">
         <Heading>Household items</Heading>
         <Link className="icon-button icon-filled phone-only" to="/add" aria-label="Add an item">
@@ -35,8 +29,8 @@ export function Items() {
         </div>
       )}
       <div className="sections">
-        {groups.map((group) => (
-          <section key={group.id} aria-labelledby={`section-${group.id}`}>
+        {groups.map((group, place) => (
+          <section key={group.id} className="box" style={outlineStyle(place)} aria-labelledby={`section-${group.id}`}>
             <h2 id={`section-${group.id}`}>
               <Link className="section-link" to={`/section/${group.id}`}>{group.name}</Link>
             </h2>
