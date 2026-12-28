@@ -72,7 +72,7 @@ function Details({ id }: { id: string }) {
   return (
     <Shell active="items" focused problem={problem}>
       <div className="item">
-        <div className={item.photoUrl ? 'item-top has-photo' : 'item-top'}>
+        <div className="item-top">
           <IconButton className="item-back" label="Back to items" icon="back" onClick={back} />
           <div className="item-picture">
             {item.photoUrl

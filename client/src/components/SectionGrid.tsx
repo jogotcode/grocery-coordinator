@@ -140,7 +140,7 @@ export function SectionGrid({ sectionId, name, addTo, items, tiles, adjust, page
 
   return (
     <div>
-      <ul ref={pager.list} className={several ? 'grid grid-paged' : 'grid'}
+      <ul ref={pager.list} className={!paged ? 'grid grid-free' : several ? 'grid grid-paged' : 'grid'}
         style={several ? { gridTemplateColumns: `repeat(${pager.pages * 3}, calc((100% - 2 * var(--gap)) / 3))` } : undefined}
         onScroll={several ? scrolled : undefined} onTouchStart={pager.taken} onWheel={pager.taken}
         onFocus={pager.focused}>
@@ -150,7 +150,7 @@ export function SectionGrid({ sectionId, name, addTo, items, tiles, adjust, page
             style={several ? place(index) : undefined} />
         ))}
         {items.length === 0 && (
-          <li className="tile">
+          <li className="tile tile-shape">
             <Link className="tile-add" to={addTo}>
               <Icon name="plus" />
               <span>{addLabel(name)}</span>

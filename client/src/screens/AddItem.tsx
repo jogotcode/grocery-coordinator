@@ -65,7 +65,7 @@ export function AddItem() {
       <form className="add" noValidate onSubmit={submit}>
         <IconButton className="back" label="Back to items" icon="back" onClick={back} />
         <Heading>Add an item</Heading>
-        <div className={preview ? 'add-picture has-photo' : 'add-picture'}>
+        <div className="add-picture">
           <div className="add-preview">
             {preview
               ? <img src={preview} alt="Chosen photo" />

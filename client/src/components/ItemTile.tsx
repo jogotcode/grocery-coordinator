@@ -45,14 +45,16 @@ export function ItemTile({ item, open, onOpen, onClose, adjust, style }: {
   if (open) {
     const step = (delta: number) => () => adjust(id, delta)
     return (
-      <li ref={tile} className="tile tile-open" style={style}>
-        <div className="tile-open-name">{name}</div>
-        <div className="tile-open-number" data-testid="open-quantity" aria-live="polite">{quantity}</div>
-        <div className="tile-open-buttons">
-          <IconButton label={`Remove one: ${name}`} icon="minus" onDark
-            aria-disabled={quantity <= 0} onClick={step(-1)} />
-          <IconButton label={`Add one: ${name}`} icon="plus" onDark data-plus
-            aria-disabled={quantity >= 999} onClick={step(1)} />
+      <li ref={tile} className="tile tile-shape tile-open" style={style}>
+        <div className="tile-face">
+          <div className="tile-open-name">{name}</div>
+          <div className="tile-open-number" data-testid="open-quantity" aria-live="polite">{quantity}</div>
+          <div className="tile-open-buttons">
+            <IconButton label={`Remove one: ${name}`} icon="minus" onDark
+              aria-disabled={quantity <= 0} onClick={step(-1)} />
+            <IconButton label={`Add one: ${name}`} icon="plus" onDark data-plus
+              aria-disabled={quantity >= 999} onClick={step(1)} />
+          </div>
         </div>
       </li>
     )

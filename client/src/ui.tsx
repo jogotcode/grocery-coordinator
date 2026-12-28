@@ -83,8 +83,14 @@ export function useBack() {
  * Bottom tabs on a phone, a side menu on a computer. A focused screen has no tabs on a phone.
  * `problem` stays in view above the tabs, however far the list is scrolled.
  */
-export function Shell({ active, focused = false, problem, children }:
-  { active: 'items' | 'members'; focused?: boolean; problem?: Problem | null; children: ReactNode }) {
+export function Shell({ active, focused = false, tiles = false, problem, children }: {
+  active: 'items' | 'members'
+  focused?: boolean
+  /** A screen of item tiles, which takes narrower margins on a phone. */
+  tiles?: boolean
+  problem?: Problem | null
+  children: ReactNode
+}) {
   const { me } = useSession()
   useEffect(() => {
     // The tile that was tapped stays clear of the message about it.
@@ -94,7 +100,7 @@ export function Shell({ active, focused = false, problem, children }:
     <Link to={to} aria-current={active === name ? 'page' : undefined}>{text}</Link>
   )
   return (
-    <div className={focused ? 'shell shell-focused' : 'shell'}>
+    <div className={['shell', focused && 'shell-focused', tiles && 'shell-tiles'].filter(Boolean).join(' ')}>
       <nav aria-label="Main">
         <div className="shell-title">{me?.household?.name}</div>
         {tab('items', '/', 'Items')}
