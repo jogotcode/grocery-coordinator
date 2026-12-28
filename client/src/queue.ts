@@ -25,7 +25,7 @@ export function withEntry(entries: Queued[], entry: Queued): Queued[] {
 }
 
 /** A version 4 UUID. `crypto.randomUUID` is missing from pages that are not served securely. */
-function newId() {
+export function newId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   bytes[6] = (bytes[6]! & 0x0f) | 0x40
   bytes[8] = (bytes[8]! & 0x3f) | 0x80

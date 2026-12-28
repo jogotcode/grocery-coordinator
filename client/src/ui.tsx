@@ -84,7 +84,7 @@ export function useBack() {
  * `problem` stays in view above the tabs, however far the list is scrolled.
  */
 export function Shell({ active, focused = false, tiles = false, problem, children }: {
-  active: 'items' | 'members'
+  active: 'items' | 'scan' | 'members'
   focused?: boolean
   /** A screen of item tiles, which takes narrower margins on a phone. */
   tiles?: boolean
@@ -104,6 +104,7 @@ export function Shell({ active, focused = false, tiles = false, problem, childre
       <nav aria-label="Main">
         <div className="shell-title">{me?.household?.name}</div>
         {tab('items', '/', 'Items')}
+        {tab('scan', '/scan', 'Scan')}
         {tab('members', '/members', 'Members')}
       </nav>
       <main>

@@ -3,6 +3,7 @@ import type { Me } from '../../shared/types.js'
 import { api, ApiError, onSignedOut } from './api.js'
 import { forgetInvite } from './invite.js'
 import { queueFor, queueOwner } from './queue.js'
+import { scanFor } from './scan.js'
 import { Button, ErrorText } from './ui.js'
 
 const SIGNED_IN = 'signedIn'
@@ -69,9 +70,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMe(null)
   }, [setMe])
 
-  // Signing out, or leaving the household, empties the "To be added" group.
+  // Signing out, or leaving the household, empties the "To be added" group and the shop being scanned.
   const owner = me?.household ? queueOwner(me.user.id, me.household.id) : null
-  useEffect(() => { queueFor(owner) }, [owner])
+  useEffect(() => {
+    queueFor(owner)
+    scanFor(owner)
+  }, [owner])
 
   const load = useCallback(() => {
     setLoading(true)

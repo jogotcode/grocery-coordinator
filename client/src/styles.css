@@ -329,6 +329,33 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .add-send .error { margin: 0 0 12px; }
 .add :is(input, button) { scroll-margin-bottom: 100px; }
 
+/* Scan: the frame takes the room that is left */
+.shell main:has(> .scan) { display: flex; flex-direction: column; }
+.scan { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; }
+.scan .lead { margin-bottom: 20px; }
+.scan-frame { position: relative; display: flex; flex: 1 0 240px; align-items: center; justify-content: center; padding: 24px 0; border-radius: 4px; background: #000000; color: #FFFFFF; }
+.corner { position: absolute; top: 20px; left: 20px; width: 34px; height: 34px; border: 0 solid #FFFFFF; border-width: 3px 0 0 3px; }
+.corner:nth-child(2) { right: 20px; left: auto; border-width: 3px 3px 0 0; }
+.corner:nth-child(3) { top: auto; bottom: 20px; border-width: 0 0 3px 3px; }
+.corner:nth-child(4) { top: auto; right: 20px; bottom: 20px; left: auto; border-width: 0 3px 3px 0; }
+/* A drawing of a receipt, with its own colors. */
+.sample { display: flex; flex-direction: column; gap: 8px; width: 190px; padding: 18px 18px 22px; background: #FFFFFF; color: #2A2A2A; font-size: 13px; }
+.sample div { display: flex; justify-content: space-between; }
+.sample .sample-store { justify-content: center; font: 400 20px/1.2 'Tenor Sans', 'Gill Sans', sans-serif; }
+.sample .sample-total { padding-top: 8px; border-top: 1px solid #C9C9C9; font-weight: 600; }
+.scan-reading { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 0 24px; text-align: center; }
+.scan-reading progress { width: 200px; height: 6px; appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: #49586B; }
+.scan-reading progress::-webkit-progress-bar { background: #49586B; }
+.scan-reading progress::-webkit-progress-value { background: #FFFFFF; }
+.scan-reading progress::-moz-progress-bar { background: #FFFFFF; }
+.scan-note { margin-top: 10px; color: #5A5F66; font-size: 13px; }
+.scan > .error, .scan-typing > .error { margin-top: 10px; }
+.scan-actions { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 -14px; }
+.scan-actions .quiet { align-self: center; margin-top: -4px; }
+.scan-typing { display: flex; flex: 1; flex-direction: column; }
+.scan-typing p[id] { color: #5A5F66; font-size: 14px; }
+.field textarea { width: 100%; padding: 12px 14px; border: 1px solid #D9DCE0; border-radius: 4px; background: transparent; color: #000000; font: 16px/1.5 Figtree, system-ui, sans-serif; resize: vertical; }
+
 @media (max-width: 799px) {
   .shell-tiles main { padding-inline: 12px; }
   .shell-focused nav { display: none; }
