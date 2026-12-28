@@ -12,7 +12,7 @@ Builds on `2026-12-27-shared-household-list-design.md`; where they differ, this 
 
 **A2. "In the add items page you should be able to press a plus button to add another item and not have to add an item one at a time."**
 - The add page has a "To be added" group. The plus button "Add another" puts the filled-in item there and clears the form, keeping the section. The group is a normal tile grid; tapping a number gives minus and plus, and minus at 1 takes the item out.
-- The main button saves everything at once, with the count: "Add 3 items". A filled-in form that was not queued yet is included. With nothing filled in or queued it is disabled.
+- One button, "Add to household", saves everything in the group at once (the owner's words: "they press the add to household button and it adds all the items"). With more than one item it shows the count: "Add 3 items to household". A filled-in form that was not queued yet is included. With nothing filled in or queued it is disabled.
 - The queue survives leaving the page and coming back while the app is open.
 
 **A3. "Each section should have an outline around it with padding and it's a color not the same as its neighbors."**
