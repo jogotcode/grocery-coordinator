@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ITEM_GONE_MESSAGE, NOT_FOUND_MESSAGE, SHOP_DATE_MESSAGE } from '../../shared/rules.js'
+import { matchReceipt } from '../../shared/receipt.js'
 import type { Item, ItemPurchases, ListData, Shop } from '../../shared/types.js'
 import { addItem, call, founder, signUp, startApp, type TestApp } from './helpers.js'
 
@@ -54,6 +55,7 @@ describe('finishing a shop', () => {
     expect(result).toEqual({
       id: expect.any(String),
       byName: 'Sam',
+      mine: true,
       store: 'Store A',
       boughtOn: day(),
       got: [
@@ -200,7 +202,6 @@ describe('finishing a shop', () => {
       { lines: [line(milk, 1, 1_000_001)] },
       { lines: [line(milk, 1, 1.5)] },
       { lines: [line(milk, 1, 1, 'a'.repeat(121))] },
-      { lines: [line(milk, 1, 1, 'a\u0000b')] },
       { added: [{ ...jam, name: ' ' }] },
       { added: [{ ...jam, name: 'a'.repeat(81) }] },
       { added: [{ ...jam, bought: 0 }] },
@@ -268,6 +269,7 @@ describe('a finished shop', () => {
     expect(later).toEqual({
       ...result,
       byName: 'Jordan',
+      mine: false,
       got: [{ ...result.got[0]!, photoUrl: second.photoUrl }],
       needed: [{ ...result.needed[0]!, photoUrl: second.photoUrl }, { ...result.needed[1]!, itemId: null }],
     })
@@ -346,6 +348,17 @@ describe('news of a shop', () => {
 })
 
 describe('receipt names', () => {
+  it('are kept in the form the matcher looks them up in', async () => {
+    const a = await founder(t.app)
+    const milk = await addItem(t.app, a.token, 'Milk', 5)
+    await shop(a.token, { lines: [line(milk, 1, 1, 'gv whl.mlk 007874235186')] })
+    const { items, receiptNames } = await list(a.token)
+    expect(receiptNames).toEqual({ 'GV WHL MLK': milk.id })
+    const [match] = matchReceipt(
+      [{ text: 'GV WHL MLK 007874235186', quantity: null, weighed: false, cents: 348 }], items, receiptNames)
+    expect(match!.itemId).toBe(milk.id)
+  })
+
   it('remembers cleaned text for the household, the latest choice winning', async () => {
     const a = await founder(t.app)
     const b = await founder(t.app)
@@ -355,13 +368,34 @@ describe('receipt names', () => {
       lines: [line(milk, 1, 1, '  MLK   2%  '), line(oat, 1, 1, '__proto__'), line(oat, 1, 1, '   ')],
     })
     const names = (await list(a.token)).receiptNames
-    expect(Object.entries(names).sort()).toEqual([['__proto__', oat.id], ['mlk 2%', milk.id]])
+    expect(Object.entries(names).sort()).toEqual([['MLK 2%', milk.id], ['PROTO', oat.id]])
     await shop(a.token, { lines: [line(oat, 1, 1, 'mlk 2%')] })
-    expect((await list(a.token)).receiptNames['mlk 2%']).toBe(oat.id)
+    expect((await list(a.token)).receiptNames['MLK 2%']).toBe(oat.id)
     expect((await list(b.token)).receiptNames).toEqual({})
 
     await call(t.app, a.token, 'DELETE', `/api/items/${oat.id}`)
     expect((await list(a.token)).receiptNames).toEqual({})
+  })
+})
+
+describe('the history of additions', () => {
+  it('counts the items a shop creates, once each, and not those it only counts against', async () => {
+    const a = await founder(t.app)
+    await addItem(t.app, a.token, 'Sourdough Loaf', 3)
+    await shop(a.token, {
+      added: [
+        { name: 'sourdough  loaf', bought: 1, cents: 500 },
+        { name: 'Kitchen roll', bought: 2, cents: 300 },
+        { name: 'kitchen  ROLL', bought: 1, cents: 0 },
+      ],
+    })
+    const rows = await t.db.query<{ key: string; name: string; count: number }>(
+      `SELECT a.key, a.name, a.count FROM additions a JOIN users u ON u.household_id = a.household_id
+       WHERE u.id = $1 ORDER BY a.key`, [a.user.id])
+    expect(rows).toEqual([
+      { key: 'kitchen roll', name: 'Kitchen roll', count: 1 },
+      { key: 'sourdough loaf', name: 'Sourdough Loaf', count: 1 },
+    ])
   })
 })
 

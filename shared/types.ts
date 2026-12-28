@@ -20,7 +20,7 @@ export interface ShopLine { itemId: string | null; name: string; photoUrl: strin
  * got: quantity = number bought.
  * needed: quantity = still needed, bought = bought in this shop (0: "Not on receipt").
  */
-export interface Shop { id: string; byName: string; store: string; boughtOn: string; got: ShopLine[]; needed: ShopLine[] }
+export interface Shop { id: string; byName: string; /** Whether the caller is the shopper. */ mine: boolean; store: string; boughtOn: string; got: ShopLine[]; needed: ShopLine[] }
 export interface ShopNews { id: string; byName: string; got: number; needed: number }
 
 export interface NewItem { name: string; quantity: number; sectionId: string | null }

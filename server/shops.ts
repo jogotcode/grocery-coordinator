@@ -5,13 +5,13 @@ import {
   BOUGHT_MESSAGE, ITEM_GONE_MESSAGE, ITEM_NAME, MAX_CENTS, MAX_QUANTITY, MAX_RECEIPT_TEXT, MAX_SHOP_LINES,
   PRICE_MESSAGE, RECEIPT_TEXT_MESSAGE, SHOP_DATE_MESSAGE, SHOP_LINES_MESSAGE, STORE_NAME,
 } from '../shared/rules.js'
-import type { ItemPurchases, Purchase, Shop, ShopLine, ShopNews } from '../shared/types.js'
+import { cleanName } from '../shared/names.js'
+import { cleanReceiptText } from '../shared/receipt.js'
+import type { ItemPurchases, NewItem, Purchase, Shop, ShopLine, ShopNews } from '../shared/types.js'
+import { addItems } from './additions.js'
 import { guards } from './auth.js'
 import type { Db } from './db.js'
-import { AppError, checkId, hasNoNul, nameSchema, noHousehold, notFound, parse } from './errors.js'
-
-/** How names and receipt lines are compared: ignoring case and extra spaces. */
-const plain = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
+import { AppError, checkId, nameSchema, noHousehold, notFound, parse } from './errors.js'
 
 /** A real calendar date, at most one day ahead, because some time zones are a day ahead of UTC. */
 function isShopDate(value: string): boolean {
@@ -24,8 +24,9 @@ function isShopDate(value: string): boolean {
 
 const bought = z.int(BOUGHT_MESSAGE).min(1, BOUGHT_MESSAGE).max(MAX_QUANTITY, BOUGHT_MESSAGE)
 const cents = z.int(PRICE_MESSAGE).min(0, PRICE_MESSAGE).max(MAX_CENTS, PRICE_MESSAGE)
-const receiptText = z.string(RECEIPT_TEXT_MESSAGE).transform(plain)
-  .pipe(z.string().max(MAX_RECEIPT_TEXT, RECEIPT_TEXT_MESSAGE).refine(hasNoNul, RECEIPT_TEXT_MESSAGE))
+// Kept in the form the matcher looks a receipt line up in.
+const receiptText = z.string(RECEIPT_TEXT_MESSAGE).transform(cleanReceiptText)
+  .pipe(z.string().max(MAX_RECEIPT_TEXT, RECEIPT_TEXT_MESSAGE))
 const lineList = <T extends z.ZodType>(line: T) =>
   z.array(line, SHOP_LINES_MESSAGE).max(MAX_SHOP_LINES, SHOP_LINES_MESSAGE)
 
@@ -52,12 +53,13 @@ type ShopBody = z.infer<typeof shopBody>
 /** A shop's line as it is kept. The picture is looked up when the shop is read. */
 interface KeptLine { itemId: string; name: string; quantity: number; bought: number }
 
-async function readShop(db: Db, householdId: string, shopId: string): Promise<Shop> {
+async function readShop(db: Db, householdId: string, userId: string, shopId: string): Promise<Shop> {
   const [row] = await db.query<{
-    by_name: string; store: string; bought_on: string; got: KeptLine[]; needed: KeptLine[]
+    by_name: string; mine: boolean; store: string; bought_on: string; got: KeptLine[]; needed: KeptLine[]
   }>(
-    'SELECT by_name, store, bought_on::text AS bought_on, got, needed FROM shops WHERE id = $1 AND household_id = $2',
-    [shopId, householdId],
+    `SELECT by_name, user_id = $3 AS mine, store, bought_on::text AS bought_on, got, needed
+     FROM shops WHERE id = $1 AND household_id = $2`,
+    [shopId, householdId, userId],
   )
   if (!row) throw notFound()
   const items = await db.query<{ id: string; version: number | null }>(
@@ -79,6 +81,7 @@ async function readShop(db: Db, householdId: string, shopId: string): Promise<Sh
   return {
     id: shopId,
     byName: row.by_name,
+    mine: row.mine,
     store: row.store,
     boughtOn: row.bought_on,
     got: row.got.map(shown),
@@ -88,8 +91,8 @@ async function readShop(db: Db, householdId: string, shopId: string): Promise<Sh
 
 /** Records the shop and lowers the quantities, or finds the shop this request already made. */
 async function finishShop(tx: Db, householdId: string, userId: string, body: ShopBody) {
-  // One shop at a time in a household: a request sent twice finds the first, and two shops
-  // never add the same new item twice. Items can still be added and changed meanwhile.
+  // One shop or addition at a time in a household: a request sent twice finds the first, and one
+  // new name is never made into two items. Items can still be changed meanwhile.
   const [household] = await tx.query('SELECT 1 FROM households WHERE id = $1 FOR NO KEY UPDATE', [householdId])
   // Asked again under the lock, which leaving also takes.
   const [shopper] = await tx.query<{ name: string }>(
@@ -111,7 +114,7 @@ async function finishShop(tx: Db, householdId: string, userId: string, body: Sho
   const listed = new Set(known.map((item) => item.id))
   const toLock = [...wanted].filter((id) => listed.has(id))
   for (const added of body.added) {
-    const match = known.find((item) => plain(item.name) === plain(added.name))
+    const match = known.find((item) => cleanName(item.name) === cleanName(added.name))
     if (match) toLock.push(match.id)
   }
   // Always in the order of their ids, so that two writers cannot deadlock.
@@ -129,23 +132,24 @@ async function finishShop(tx: Db, householdId: string, userId: string, body: Sho
     totals.set(id, { bought: total.bought + line.bought, cents: total.cents + line.cents })
   }
   for (const line of body.lines) count(line.itemId.toLowerCase(), line)
-  const created = new Map<string, string>()
-  for (const added of body.added) {
-    const key = plain(added.name)
-    let id = known.find((item) => names.has(item.id) && plain(item.name) === key)?.id ?? created.get(key)
-    if (!id) {
-      // The clock, not the transaction's start, keeps new items in the order of the receipt.
-      const [row] = await tx.query<{ id: string }>(
-        `INSERT INTO items (household_id, name, quantity, created_at)
-         VALUES ($1, $2, 0, clock_timestamp()) RETURNING id`,
-        [householdId, added.name],
-      )
-      id = row!.id
-      created.set(key, id)
-      names.set(id, added.name)
-    }
-    count(id, added)
+  const idOf = new Map<string, string>()
+  for (const item of known) {
+    if (names.has(item.id) && !idOf.has(cleanName(item.name))) idOf.set(cleanName(item.name), item.id)
   }
+  // Names the household does not have are added with none needed, and counted in the history.
+  const fresh = new Map<string, NewItem>()
+  for (const { name } of body.added) {
+    const key = cleanName(name)
+    if (!idOf.has(key) && !fresh.has(key)) fresh.set(key, { name, quantity: 0, sectionId: null })
+  }
+  if (fresh.size > 0) {
+    const ids = await addItems(tx, householdId, [...fresh.values()])
+    for (const [place, [key, entry]] of [...fresh].entries()) {
+      idOf.set(key, ids[place]!)
+      names.set(ids[place]!, entry.name)
+    }
+  }
+  for (const added of body.added) count(idOf.get(cleanName(added.name))!, added)
 
   for (const [id, total] of totals) {
     await tx.query(
@@ -251,10 +255,11 @@ export async function shopRoutes(app: FastifyInstance, opts: { db: Db }) {
     const body = parse(shopBody, req.body)
     const { id, isNew } = await db.tx((tx) => finishShop(tx, req.householdId, req.userId, body))
     reply.code(isNew ? 201 : 200)
-    return readShop(db, req.householdId, id)
+    return readShop(db, req.householdId, req.userId, id)
   })
 
-  app.get<ById>('/api/shops/:id', member, async (req) => readShop(db, req.householdId, checkId(req.params.id)))
+  app.get<ById>('/api/shops/:id', member, async (req) =>
+    readShop(db, req.householdId, req.userId, checkId(req.params.id)))
 
   app.post<ById>('/api/shops/:id/seen', member, async (req, reply) => {
     // Copied inside the database: a JavaScript date would lose the microseconds.
