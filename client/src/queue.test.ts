@@ -27,28 +27,41 @@ describe('the to-be-added group', () => {
     expect(queue.entries()).toEqual([])
   })
 
-  it('keeps one request id until what is sent changes or has been sent', () => {
+  const items = (entries: Queued[]) =>
+    entries.map(({ name, quantity }) => ({ name, quantity, sectionId: null }))
+
+  it('keeps a request, with its id, until it is known what became of it', () => {
     const queue = queueFor('c')
     queue.put(entry('Rice'))
-    const id = queue.requestId(queue.entries())
-    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
-    expect(queue.requestId([...queue.entries()])).toBe(id)
-    expect(queue.requestId([entry('Rice', 2)])).not.toBe(id)
-    const next = queue.requestId(queue.entries())
-    queue.sent(queue.entries())
-    expect(queue.entries()).toEqual([])
-    queue.put(entry('Rice'))
-    expect(queue.requestId(queue.entries())).not.toBe(next)
+    expect(queue.unanswered()).toBeNull()
+    const sent = queue.send(queue.entries(), items(queue.entries()))
+    expect(sent.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    queue.put(entry('Rice', 2))
+    expect(queue.unanswered()).toBe(sent)
+    expect(sent.items).toEqual([{ name: 'Rice', quantity: 1, sectionId: null }])
+
+    // Refused: nothing was added, and the group is as it was.
+    queue.answered(false)
+    expect(queue.unanswered()).toBeNull()
+    expect(names(queue.entries())).toEqual([['Rice', 3]])
+    expect(queue.send(queue.entries(), items(queue.entries())).id).not.toBe(sent.id)
   })
 
-  it('leaves what was changed after sending', () => {
+  it('takes out what was added, and keeps what was raised or queued since', () => {
     const queue = queueFor('d')
-    queue.put(entry('Rice'))
+    const photo = new Blob(['x'])
+    queue.put(entry('Rice', 2, { photo }))
     queue.put(entry('Milk'))
-    const sending = queue.entries()
-    queue.put(entry('Milk'))
-    queue.sent(sending)
-    expect(names(queue.entries())).toEqual([['Milk', 2]])
+    queue.put(entry('Eggs', 4))
+    queue.send(queue.entries(), items(queue.entries()))
+    queue.put(entry('Rice', 3))
+    queue.adjust('eggs', -1)
+    queue.put(entry('Beans'))
+    queue.answered(true)
+    expect(names(queue.entries())).toEqual([['Rice', 3], ['Beans', 1]])
+    // Its photo went with what was sent.
+    expect(queue.entries()[0]!.photo).toBeNull()
+    expect(queue.unanswered()).toBeNull()
   })
 
   it('is kept for one owner only, and is gone when another comes', () => {

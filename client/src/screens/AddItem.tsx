@@ -5,7 +5,7 @@ import { cleanName, tidyName } from '../../../shared/names.js'
 import { isNoSection, NO_SECTION_TAKEN } from '../../../shared/noSection.js'
 import { BATCH_MAX, ITEM_NAME, nameMessage, SECTION_NAME } from '../../../shared/rules.js'
 import type { Addition, Item, NewItem, Section } from '../../../shared/types.js'
-import { api } from '../api.js'
+import { api, ApiError } from '../api.js'
 import { ItemTile } from '../components/ItemTile.js'
 import { PhotoButton } from '../components/PhotoButton.js'
 import { showLastPage } from '../components/SectionGrid.js'
@@ -13,7 +13,7 @@ import { SectionPicker, type SectionChoice } from '../components/SectionPicker.j
 import { Stepper } from '../components/Stepper.js'
 import { useList } from '../list.js'
 import { ItemPicture, useBlobUrl } from '../pictures.js'
-import { queueFor, queueOwner, withEntry, type Queued } from '../queue.js'
+import { queueFor, queueOwner, withEntry, type Queued, type Sent } from '../queue.js'
 import { useSession } from '../session.js'
 import { Button, ErrorText, Field, Heading, Icon, IconButton, Shell, useAction, useBack } from '../ui.js'
 
@@ -101,11 +101,8 @@ export function AddItem() {
     queueing.run(async () => {
       const next = entry()
       put(next)
-      setName('')
-      setQuantity(1)
-      setPhoto(null)
       // The section stays.
-      setChoice({ selected: next.section, newName: '' })
+      clear(next.section)
       form.current!.querySelector<HTMLInputElement>('.field input')?.focus()
     })
   }
@@ -136,60 +133,112 @@ export function AddItem() {
     focusAt('.to-be-added', place)
   }
 
+  /** The form as it starts, keeping the section. */
+  function clear(section: string | null) {
+    setName('')
+    setQuantity(1)
+    setPhoto(null)
+    setChoice({ selected: section, newName: '' })
+  }
+
+  type Failed = { item: Item; name: string; why: string }
+
+  /**
+   * Sends one request and takes what it added out of the group, then sends the photos.
+   * Without an answer it is kept, to be repeated at the next press.
+   */
+  async function deliver(request: Sent) {
+    let added: (Item | null)[]
+    try {
+      added = (await api<{ items: (Item | null)[] }>('POST', '/items/batch', {
+        requestId: request.id, items: request.items,
+      })).items
+    } catch (err) {
+      // A refusal is an answer; silence, or the server failing, is not.
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) queue.answered(false)
+      throw err
+    }
+    queue.answered(true)
+
+    const failed: Failed[] = []
+    for (const [place, item] of added.entries()) {
+      if (!item) continue
+      // A new item comes last in its section.
+      if (!data?.items.some((old) => old.id === item.id)) showLastPage(item.sectionId ?? 'none')
+      const { photo: picture, name: called } = request.entries[place]!
+      if (!picture) continue
+      try {
+        await api('PUT', `/items/${item.id}/photo`, picture)
+      } catch (err) {
+        failed.push({ item, name: called, why: (err as Error).message })
+      }
+    }
+    return { count: added.length, failed }
+  }
+
+  /** Makes the sections still to be made, and sends the group. */
+  async function addGroup(sending: Queued[]) {
+    // New sections are made now, but not for a name the household has: that keeps its own.
+    const ids = new Map<string, string>()
+    const items: NewItem[] = []
+    for (const one of sending) {
+      let sectionId = one.section
+      if (sectionId?.startsWith(NEW)) {
+        const wanted = sectionId.slice(NEW.length)
+        if (byName.has(one.key)) sectionId = null
+        else {
+          sectionId = ids.get(wanted.toLowerCase())
+            ?? (await api<Section>('POST', '/sections', { name: wanted })).id
+          ids.set(wanted.toLowerCase(), sectionId)
+        }
+      } else if (data && !sections.some((known) => known.id === sectionId)) sectionId = null
+      items.push({ name: one.name, quantity: one.quantity, sectionId })
+    }
+    return deliver(queue.send(sending, items))
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     queueing.clear()
     adding.run(async () => {
-      const waiting = queue.entries()
-      const sending = filled ? withEntry(waiting, entry()) : waiting
-      if (!sending.length) return
-      if (sending.length > BATCH_MAX) throw new Error(FULL)
-      const requestId = queue.requestId(sending)
-
-      // New sections are made now, but not for a name the household has: that keeps its own.
-      const ids = new Map<string, string>()
-      const items: NewItem[] = []
-      for (const one of sending) {
-        let sectionId = one.section
-        if (sectionId?.startsWith(NEW)) {
-          const wanted = sectionId.slice(NEW.length)
-          if (byName.has(one.key)) sectionId = null
-          else {
-            sectionId = ids.get(wanted.toLowerCase())
-              ?? (await api<Section>('POST', '/sections', { name: wanted })).id
-            ids.set(wanted.toLowerCase(), sectionId)
-          }
-        } else if (data && !sections.some((known) => known.id === sectionId)) sectionId = null
-        items.push({ name: one.name, quantity: one.quantity, sectionId })
+      let count = 0
+      const failed: Failed[] = []
+      const take = (done: { count: number; failed: Failed[] }) => {
+        count += done.count
+        failed.push(...done.failed)
       }
 
-      const added = (await api<{ items: (Item | null)[] }>('POST', '/items/batch', { requestId, items })).items
-      queue.sent(waiting)
+      // First what went without an answer, as it was: what it added is then out of the group.
+      const unanswered = queue.unanswered()
+      if (unanswered) take(await deliver(unanswered))
 
-      const failed: { item: Item; name: string }[] = []
-      let why = ''
-      for (const [place, item] of added.entries()) {
-        if (!item) continue
-        // A new item comes last in its section.
-        if (!data?.items.some((old) => old.id === item.id)) showLastPage(item.sectionId ?? 'none')
-        const picture = sending[place]!.photo
-        if (!picture) continue
+      const waiting = queue.entries()
+      const typed = filled ? entry() : null
+      const sending = typed ? withEntry(waiting, typed) : waiting
+      if (sending.length > BATCH_MAX) throw new Error(FULL)
+      if (sending.length) {
         try {
-          await api('PUT', `/items/${item.id}/photo`, picture)
+          take(await addGroup(sending))
         } catch (err) {
-          failed.push({ item, name: sending[place]!.name })
-          why = (err as Error).message
+          // The filled-in item was sent too, so it waits in the group with the rest.
+          if (typed && queue.unanswered()) {
+            queue.put(typed)
+            clear(typed.section)
+          }
+          throw err
         }
       }
+      if (!count) return
+
       await reload()
       if (!failed.length) return back()
       // The items are saved, so show one rather than let a second try add them again.
-      const missing = added.length === 1
+      const missing = count === 1
         ? 'The item was added, but not its photo.'
         : `The items were added, but not the photo for ${new Intl.ListFormat('en').format(failed.map((one) => one.name))}.`
       navigate(`/item/${failed[0]!.item.id}`, {
         replace: true,
-        state: { notice: `${missing} ${why}`, photoUrl: failed[0]!.item.photoUrl },
+        state: { notice: `${missing} ${failed.at(-1)!.why}`, photoUrl: failed[0]!.item.photoUrl },
       })
     })
   }

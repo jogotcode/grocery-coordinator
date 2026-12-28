@@ -1,5 +1,6 @@
 /** The "To be added" group, kept while the app is open. */
 import { MAX_QUANTITY } from '../../shared/rules.js'
+import type { NewItem } from '../../shared/types.js'
 
 export interface Queued {
   /** The cleaned name: there is one entry to a name. */
@@ -33,9 +34,17 @@ export function newId() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
+/** An "add these" request whose answer has not come. */
+export interface Sent {
+  id: string
+  items: NewItem[]
+  /** What it was made of, in the same order. */
+  entries: Queued[]
+}
+
 function createQueue(owner: string | null) {
   let entries: Queued[] = []
-  let request: { id: string; for: string } | null = null
+  let sent: Sent | null = null
   const listeners = new Set<() => void>()
 
   function set(next: Queued[]) {
@@ -59,19 +68,25 @@ function createQueue(owner: string | null) {
         return quantity > 0 ? [{ ...one, quantity }] : []
       }))
     },
-    /**
-     * The id to send these under: the same until it succeeds, so that a send whose answer was
-     * lost is not counted twice. What the person changed meanwhile is a new request.
-     */
-    requestId(sending: Queued[]) {
-      const what = JSON.stringify(sending.map((one) => [one.name, one.quantity, one.section]))
-      if (request?.for !== what) request = { id: newId(), for: what }
-      return request.id
+    /** The request to repeat: it may or may not have reached the server. */
+    unanswered: () => sent,
+    /** Kept until `answered`, so that repeating it, with its id, cannot add anything twice. */
+    send(sending: Queued[], items: NewItem[]): Sent {
+      sent = { id: newId(), items, entries: sending }
+      return sent
     },
-    /** These were added. One changed since it was sent stays. */
-    sent(added: Queued[]) {
-      request = null
-      set(entries.filter((one) => !added.includes(one)))
+    /** What became of it: its items were added, or none were. */
+    answered(added: boolean) {
+      const was = sent
+      sent = null
+      if (!added || !was) return
+      // What was raised since stays in the group, with what was not sent yet.
+      set(entries.flatMap((one) => {
+        const gone = was.entries.find((old) => old.key === one.key)
+        if (!gone) return [one]
+        const quantity = one.quantity - gone.quantity
+        return quantity > 0 ? [{ ...one, quantity, photo: one.photo === gone.photo ? null : one.photo }] : []
+      }))
     },
   }
 }

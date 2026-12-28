@@ -162,13 +162,39 @@ test('a lost answer and a second press add the items once', async ({ page }) => 
   })
   await send(page).click()
   await expect(page.getByRole('alert')).toHaveText('Could not reach the server. Check your connection and try again.')
-  await expect(field(page)).toHaveValue('Beans')
+  // What was on its way waits in the group, the filled-in one with it.
+  await expect(field(page)).toHaveValue('')
   await expect(number(page, 'Rice', 1)).toBeVisible()
+  await expect(number(page, 'Beans', 1)).toBeVisible()
   await send(page).click()
   await expect(page).toHaveURL('/')
   expect(ids).toHaveLength(2)
   expect(ids[1]).toBe(ids[0])
   expect((await list(page)).items.map((one) => [one.name, one.quantity])).toEqual([['Rice', 1], ['Beans', 1]])
+})
+
+test('after a lost answer, a changed group does not add what was sent again', async ({ page }) => {
+  await startHousehold(page)
+  await page.goto('/add')
+  await queue(page, 'Rice')
+  const sent: { requestId: string; items: { name: string; quantity: number }[] }[] = []
+  await page.route('**/api/items/batch', async (route) => {
+    sent.push(route.request().postDataJSON())
+    if (sent.length > 1) return route.continue()
+    await route.fetch()
+    await route.abort()
+  })
+  await send(page).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await queue(page, 'Rice', 1)
+  await queue(page, 'Beans')
+  await send(page).click()
+  await expect(page).toHaveURL('/')
+  expect(sent).toHaveLength(3)
+  expect(sent[1]).toEqual(sent[0])
+  expect(sent[2]!.requestId).not.toBe(sent[0]!.requestId)
+  expect(sent[2]!.items.map((one) => [one.name, one.quantity])).toEqual([['Rice', 2], ['Beans', 1]])
+  expect((await list(page)).items.map((one) => [one.name, one.quantity])).toEqual([['Rice', 3], ['Beans', 1]])
 })
 
 test('a photo that fails names the item, and the items stay added', async ({ page }) => {
