@@ -91,6 +91,26 @@ test('minus takes a queued item out, and says so', async ({ page }) => {
   await expect(send(page)).toBeDisabled()
 })
 
+test('an open tile leaves the focus where the person put it', async ({ page }) => {
+  await startHousehold(page)
+  await page.goto('/add')
+  await queue(page, 'Rice', 2)
+  await number(page, 'Rice', 3).click()
+  const plus = page.getByRole('button', { name: 'Add one: Rice' })
+  await expect(plus).toBeFocused()
+  const minus = page.getByRole('button', { name: 'Remove one: Rice' })
+  await minus.press('Enter')
+  await expect(page.getByTestId('open-quantity')).toHaveText('2')
+  await expect(minus).toBeFocused()
+  // Reached by keyboard: a click outside would close the tile.
+  await field(page).focus()
+  await page.keyboard.type('Beans')
+  await expect(field(page)).toHaveValue('Beans')
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(number(page, 'Rice', 2)).toBeFocused()
+})
+
 test('frequent additions go to the group with their section', async ({ page }) => {
   await startHousehold(page)
   const dairy = (await (await page.request.post('/api/sections', { data: { name: 'Dairy' } })).json()).id

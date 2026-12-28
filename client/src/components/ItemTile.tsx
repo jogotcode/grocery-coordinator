@@ -18,6 +18,9 @@ export function ItemTile({ id, name, quantity, to, picture, open, onOpen, onClos
   const tile = useRef<HTMLLIElement>(null)
   const number = useRef<HTMLButtonElement>(null)
   const refocus = useRef(false)
+  // The newest one, so that a caller passing a new function each time does not run the effect again.
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
 
   useEffect(() => {
     if (!open) {
@@ -28,12 +31,12 @@ export function ItemTile({ id, name, quantity, to, picture, open, onOpen, onClos
     tile.current?.querySelector<HTMLButtonElement>('[data-plus]')?.focus()
     // Capture, so the click that opened this tile is already past.
     const click = (event: MouseEvent) => {
-      if (!tile.current?.contains(event.target as Node)) onClose()
+      if (!tile.current?.contains(event.target as Node)) close.current()
     }
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       refocus.current = true
-      onClose()
+      close.current()
     }
     document.addEventListener('click', click, true)
     document.addEventListener('keydown', key)
@@ -41,7 +44,7 @@ export function ItemTile({ id, name, quantity, to, picture, open, onOpen, onClos
       document.removeEventListener('click', click, true)
       document.removeEventListener('keydown', key)
     }
-  }, [open, onClose])
+  }, [open])
 
   if (open) {
     const step = (delta: number) => () => onStep(delta)
