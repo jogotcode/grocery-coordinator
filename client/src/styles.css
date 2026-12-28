@@ -322,7 +322,7 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .add-group { margin-top: 24px; }
 .add-group h2 { margin-bottom: 12px; }
 /* No box here, but the tiles are the size they are inside one. */
-.add-group .grid { grid-template-columns: repeat(auto-fill, min(var(--tile), calc((100% - var(--inset) - 2 * var(--gap)) / 3))); justify-content: start; }
+.add-group .grid, .grid-loose { grid-template-columns: repeat(auto-fill, min(var(--tile), calc((100% - var(--inset) - 2 * var(--gap)) / 3))); justify-content: start; }
 .add-group button.tile-link { width: 100%; padding: 0; border: 0; background: transparent; color: #000000; text-align: left; }
 /* Stays in reach while the groups above it scroll. */
 .add-send { position: sticky; z-index: 1; bottom: 0; margin: auto 0 -24px; padding: 12px 0 16px; border-top: 1px solid #D9DCE0; background: #FFFFFF; }
@@ -355,6 +355,34 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .scan-typing { display: flex; flex: 1; flex-direction: column; }
 .scan-typing p[id] { color: #5A5F66; font-size: 14px; }
 .field textarea { width: 100%; padding: 12px 14px; border: 1px solid #D9DCE0; border-radius: 4px; background: transparent; color: #000000; font: 16px/1.5 Figtree, system-ui, sans-serif; resize: vertical; }
+
+/* Checking a receipt */
+.receipt { display: flex; flex-direction: column; width: 100%; max-width: 420px; }
+.receipt-where { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; margin-top: 16px; }
+.receipt .count { margin: 14px 0; }
+.grid-loose { row-gap: 16px; }
+.grid-loose button.tile-link { width: 100%; gap: 0; padding: 0; border: 0; background: transparent; color: #000000; text-align: left; }
+.grid-loose .tile-picture { margin-bottom: 8px; }
+.tile-price { flex: none; font-size: 13px; font-weight: 500; }
+.tile-note { display: block; color: #5A5F66; font-size: 13px; }
+.loose-lines { display: flex; flex-direction: column; gap: 10px; margin: 20px 0 0; padding: 0; list-style: none; }
+.loose-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 16px; border-radius: 4px; background: #F0F1F3; }
+.loose-text { flex: 1 0 100%; min-width: 0; overflow-wrap: anywhere; }
+.loose-name { font-weight: 500; }
+.loose-note, .loose-hint, .line-text { color: #5A5F66; font-size: 14px; }
+.loose-hint { margin-top: 8px; }
+.pill { min-height: 44px; padding: 0 16px; border: 1px solid #000000; border-radius: 22px; background: transparent; color: #000000; font-size: 14px; font-weight: 600; }
+.add-line { align-self: flex-start; margin: 8px 0 8px -8px; }
+.receipt form { display: flex; flex-direction: column; }
+.receipt form > .error { margin-bottom: 12px; }
+.receipt-actions { display: flex; flex-direction: column; gap: 10px; }
+
+/* One receipt line, in a dialog */
+.line-form { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.line-form .line-text { margin: 0; overflow-wrap: anywhere; }
+.line-form .how-many { margin: 0; }
+.line-form .error { margin: 0; }
+.field select { width: 100%; height: 48px; padding: 0 10px; border: 1px solid #D9DCE0; border-radius: 4px; background: #FFFFFF; color: #000000; font: 16px Figtree, system-ui, sans-serif; }
 
 @media (max-width: 799px) {
   .shell-tiles main { padding-inline: 12px; }

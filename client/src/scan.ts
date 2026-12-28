@@ -3,9 +3,11 @@
  * while the person is on another tab.
  */
 import { parseReceipt } from '../../shared/receipt.js'
-import type { ListData } from '../../shared/types.js'
+import { nameMessage, SHOP_DATE_MESSAGE, STORE_NAME } from '../../shared/rules.js'
+import type { Item, ListData, Shop } from '../../shared/types.js'
+import { api } from './api.js'
 import { localDay } from './days.js'
-import { draftFrom, type Draft } from './draft.js'
+import { draftFrom, shopBody, type Draft } from './draft.js'
 import { newId } from './queue.js'
 import { readReceiptPhoto } from './receiptPhoto.js'
 
@@ -21,9 +23,16 @@ export interface ScanState {
   error: string
   /** The lines being typed in; null when not typing. */
   typed: string | null
+  /** A shop on its way to being finished. */
+  sending: boolean
+  finishError: string
+  /** The shop just finished, until its summary is shown. */
+  finished: string | null
 }
 
-const EMPTY: ScanState = { draft: null, progress: null, error: '', typed: null }
+const EMPTY: ScanState = {
+  draft: null, progress: null, error: '', typed: null, sending: false, finishError: '', finished: null,
+}
 
 function createScan(owner: string | null) {
   let state = EMPTY
@@ -79,8 +88,27 @@ function createScan(owner: string | null) {
       use(state.typed ?? '', data, NO_TYPED_PRICES)
     },
     change(change: (draft: Draft) => Draft) {
-      if (state.draft) set({ draft: change(state.draft) })
+      if (!state.draft) return
+      const draft = change(state.draft)
+      if (draft !== state.draft) set({ draft })
     },
+    async finish(items: Item[]) {
+      const { draft, sending } = state
+      if (!draft || sending) return
+      if (!draft.store.trim()) return set({ finishError: nameMessage(STORE_NAME.label, STORE_NAME.max) })
+      if (!draft.boughtOn) return set({ finishError: SHOP_DATE_MESSAGE })
+      set({ sending: true, finishError: '' })
+      // Nothing of a draft discarded meanwhile, by signing out, comes back.
+      const still = () => state.draft?.requestId === draft.requestId
+      try {
+        const shop = await api<Shop>('POST', '/shops', shopBody(draft, items))
+        if (still()) set({ ...EMPTY, finished: shop.id })
+      } catch (err) {
+        if (still()) set({ sending: false, finishError: (err as Error).message })
+      }
+    },
+    /** The finished shop's summary is on the screen. */
+    shown: () => set({ finished: null }),
     discard() {
       stop()
       set(EMPTY)

@@ -1,0 +1,192 @@
+import { expect, test, type Page } from '@playwright/test'
+import { expectTapTargets, openMembers, startHousehold } from './helpers.js'
+
+const tab = (page: Page, name: string) => page.getByRole('link', { name, exact: true })
+const post = async (page: Page, name: string, quantity: number) =>
+  (await (await page.request.post('/api/items', { data: { name, quantity, sectionId: null } })).json()) as { id: string }
+const quantities = async (page: Page) => Object.fromEntries(
+  ((await (await page.request.get('/api/list')).json()) as { items: { name: string; quantity: number }[] })
+    .items.map((item) => [item.name, item.quantity]))
+
+async function typeIn(page: Page, text: string) {
+  await tab(page, 'Scan').click()
+  await page.getByRole('button', { name: 'Type it in instead' }).click()
+  await page.getByLabel('Receipt lines').fill(text)
+  await page.getByRole('button', { name: 'Use these lines' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Check your receipt' })).toBeVisible()
+}
+
+const tile = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^Change ${name}:`) })
+const dialog = (page: Page) => page.getByRole('dialog')
+const save = (page: Page) => dialog(page).getByRole('button', { name: 'Save' }).click()
+const finish = (page: Page) => page.getByRole('button', { name: 'Finish shop' })
+
+/** Sends what is posted to /api/shops into the list it returns. */
+function sent(page: Page) {
+  const bodies: any[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/shops')) bodies.push(request.postDataJSON())
+  })
+  return bodies
+}
+
+const RECEIPT = `Store A
+Bananas 1.49
+MILK 3.59
+MILK 3.59
+AVOCADO 2 @ 1.50 3.00
+SOURDOUGH LOAF 5.50`
+
+async function household(page: Page) {
+  await startHousehold(page)
+  await post(page, 'Bananas', 6)
+  await post(page, 'Milk', 2)
+  await post(page, 'Avocados', 3)
+  await page.reload()
+}
+
+test('the receipt is shown for checking, and nothing changes until it is finished', async ({ page }) => {
+  await household(page)
+  const bodies = sent(page)
+  await typeIn(page, RECEIPT)
+  await expect(page.getByLabel('Store')).toHaveValue('Store A')
+  const today = await page.evaluate(`new Date().toLocaleDateString('en-CA')`) as string
+  await expect(page.getByLabel('Date')).toHaveValue(today)
+  await expect(page.getByText('3 items match your list.')).toBeVisible()
+  await expect(tile(page, 'Bananas')).toContainText('$1.49')
+  await expect(tile(page, 'Bananas')).toContainText('1 bought, 5 left')
+  await expect(tile(page, 'Milk')).toContainText('$7.18')
+  await expect(tile(page, 'Milk')).toContainText('2 bought, 0 left')
+  await expect(tile(page, 'Avocados')).toContainText('2 bought, 1 left')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Not on your list' })).toContainText('Sourdough loaf')
+  const box = (await page.locator('.tile-picture').first().boundingBox())!
+  expect([box.width, box.height]).toEqual([108, 108])
+  await expectTapTargets(page)
+
+  await page.getByRole('button', { name: 'Scan again' }).click()
+  await expect(page.getByRole('button', { name: 'Take photo' })).toBeVisible()
+  expect(bodies).toEqual([])
+  expect(await quantities(page)).toEqual({ Bananas: 6, Milk: 2, Avocados: 3 })
+})
+
+test('lines are corrected, matched, added and taken off, then finished', async ({ page }) => {
+  await household(page)
+  const bodies = sent(page)
+  await typeIn(page, `${RECEIPT}\nBNNA ORGNC BNCH XL 2.00\nPAPER BAG 0.10`)
+
+  await tile(page, 'Bananas').click()
+  const price = dialog(page).getByLabel('Price paid')
+  await expect(price).toHaveValue('1.49')
+  await price.fill('1,23')
+  await save(page)
+  await expect(dialog(page).getByRole('alert')).toHaveText('Enter a price from 0 to 10,000.00, like 3.59.')
+  await price.fill('1,234.56')
+  await dialog(page).getByRole('button', { name: 'Add one' }).click()
+  await expectTapTargets(page)
+  await save(page)
+  await expect(tile(page, 'Bananas')).toContainText('$1,234.56')
+  await expect(tile(page, 'Bananas')).toContainText('2 bought, 4 left')
+
+  await tile(page, 'Avocados').click()
+  await dialog(page).getByRole('button', { name: 'Take it off' }).click()
+  await expect(tile(page, 'Avocados')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Add it: Sourdough loaf' }).click()
+  await expect(tile(page, 'Sourdough loaf')).toContainText('1 bought, new item')
+  await expect(tile(page, 'Sourdough loaf')).toBeFocused()
+
+  await page.getByRole('button', { name: /^Match to an item: Bnna/ }).click()
+  await save(page)
+  await expect(dialog(page).getByRole('alert')).toHaveText('Choose an item.')
+  await dialog(page).getByLabel('Which item').selectOption({ label: 'Avocados' })
+  await save(page)
+  await expect(tile(page, 'Avocados')).toContainText('1 bought, 2 left')
+
+  await page.getByRole('button', { name: 'Add a line' }).click()
+  await dialog(page).getByLabel('Name of the new item').fill('Ice')
+  await dialog(page).getByLabel('Price paid').fill('2')
+  await save(page)
+  await expect(tile(page, 'Ice')).toContainText('$2.00')
+
+  await page.getByLabel('Store').fill('')
+  await finish(page).click()
+  await expect(page.getByRole('alert')).toHaveText('The store name must be 1 to 60 characters.')
+  await page.getByLabel('Store').fill('Corner shop')
+  await page.getByLabel('Date').fill('2026-01-05')
+  await finish(page).click()
+  await expect(page).toHaveURL(/\/shop\//)
+
+  expect(bodies).toHaveLength(1)
+  expect(bodies[0]).toMatchObject({ store: 'Corner shop', boughtOn: '2026-01-05' })
+  expect(bodies[0].lines.map((line: any) => [line.bought, line.cents, line.receiptText])).toEqual([
+    [2, 123456, undefined], [2, 718, undefined], [1, 200, 'BNNA ORGNC BNCH XL'],
+  ])
+  expect(bodies[0].added).toEqual([
+    { name: 'Sourdough loaf', bought: 1, cents: 550 }, { name: 'Ice', bought: 1, cents: 200 },
+  ])
+  expect(await quantities(page)).toEqual({ Bananas: 4, Milk: 0, Avocados: 2, 'Sourdough loaf': 0, Ice: 0 })
+
+  // The match made by hand is remembered.
+  await page.goto('/')
+  await typeIn(page, 'BNNA ORGNC BNCH XL 2.25')
+  await expect(tile(page, 'Avocados')).toContainText('$2.25')
+})
+
+test('the draft stays across tabs, and a lost answer does not count the shop twice', async ({ page }) => {
+  await household(page)
+  const bodies = sent(page)
+  await typeIn(page, RECEIPT)
+  await page.getByRole('button', { name: 'Back' }).click()
+  await tab(page, 'Members').click()
+  await tab(page, 'Scan').click()
+  await expect(tile(page, 'Bananas')).toBeVisible()
+
+  let first = true
+  await page.route('**/api/shops', async (route) => {
+    if (!first) return route.continue()
+    first = false
+    await route.fetch()
+    await route.abort()
+  })
+  await finish(page).click()
+  await expect(page.getByRole('alert')).toHaveText('Could not reach the server. Check your connection and try again.')
+  await finish(page).click()
+  await expect(page).toHaveURL(/\/shop\//)
+  expect(bodies).toHaveLength(2)
+  expect(bodies[1].requestId).toBe(bodies[0].requestId)
+  expect(await quantities(page)).toEqual({ Bananas: 5, Milk: 0, Avocados: 1 })
+  await page.goto('/scan')
+  await expect(page.getByRole('button', { name: 'Take photo' })).toBeVisible()
+})
+
+test('an item removed meanwhile leaves its line unmatched and the shop still finishes', async ({ page }) => {
+  await startHousehold(page)
+  const milk = await post(page, 'Milk', 2)
+  await post(page, 'Bananas', 6)
+  await page.reload()
+  await typeIn(page, 'Store A\nMilk 3.59\nBananas 1.49')
+  // The list check is held back, so that pressing the button is what finds out.
+  await page.route('**/api/list', (route) => route.abort())
+  await page.request.delete(`/api/items/${milk.id}`)
+  await page.unroute('**/api/list')
+  await finish(page).click()
+  await expect(page.getByRole('button', { name: 'Add it: Milk' })).toBeVisible()
+  if (await page.getByRole('heading', { name: 'Check your receipt' }).isVisible()) await finish(page).click()
+  await expect(page).toHaveURL(/\/shop\//)
+  expect(await quantities(page)).toEqual({ Bananas: 5 })
+})
+
+test('signing out forgets the draft', async ({ page }) => {
+  const email = await startHousehold(page)
+  await typeIn(page, 'Milk 3.59')
+  await page.getByRole('button', { name: 'Back' }).click()
+  await openMembers(page)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('link', { name: 'I already have an account' }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill('password123')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await tab(page, 'Scan').click()
+  await expect(page.getByRole('button', { name: 'Take photo' })).toBeVisible()
+})

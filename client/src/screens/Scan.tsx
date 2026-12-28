@@ -1,4 +1,5 @@
-import { useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react'
+import { useNavigate } from 'react-router'
 import { useList } from '../list.js'
 import { queueOwner } from '../queue.js'
 import { scanFor, type Scan as ScanStore, type ScanState } from '../scan.js'
@@ -10,8 +11,15 @@ export function Scan() {
   const { me } = useSession()
   const [scan] = useState(() => scanFor(queueOwner(me!.user.id, me!.household!.id)))
   const state = useSyncExternalStore(scan.subscribe, scan.snapshot)
+  const navigate = useNavigate()
+  // Also on coming back here, if the tab was left while the shop was on its way.
+  useEffect(() => {
+    if (!state.finished) return
+    scan.shown()
+    navigate(`/shop/${state.finished}`, { replace: true })
+  }, [scan, state.finished, navigate])
   return state.draft
-    ? <Receipt scan={scan} draft={state.draft} />
+    ? <Receipt scan={scan} draft={state.draft} state={state} />
     : <Start scan={scan} state={state} />
 }
 
