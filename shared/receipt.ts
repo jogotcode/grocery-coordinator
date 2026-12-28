@@ -21,7 +21,7 @@ const tidy = (row: string) =>
 /** A digit, or a letter that is often read for one. */
 const D = String.raw`[\dOoIlSB]`
 const PRICE = new RegExp(
-  String.raw`(^|\s)(-\s?)?(\()?(?:\$|S(?=\d))?\s?(-)?(${D}{1,4})\s?[.,]\s?(${D}{2})\)?(\s?-)?((?:\s?(?:[A-Za-z]{1,2}(?![A-Za-z])|\*)){0,2})$`,
+  String.raw`(^|\s)(-\s?)?(\()?(?:\$|S(?=\d))?\s?(-)?(${D}{1,4})\s?[.,]\s?(${D}{2})\)?[.,]?(\s?-)?((?:\s?(?:[A-Za-z]{1,2}(?![A-Za-z])|[*§$]|[058](?!\d))){0,2})$`,
 )
 /** After a number these make it a size, not a price. */
 const UNITS = new Set(['oz', 'lb', 'lbs', 'ct', 'pk', 'ml', 'kg', 'g', 'gm', 'l', 'lt', 'ga', 'gl', 'qt', 'pt', 'in'])
@@ -37,7 +37,7 @@ function splitPrice(row: string): Priced | null {
   if (!found) return null
   const [, , minus, paren, innerMinus, whole, part, trailing, flags] = found
   if (!/\d/.test(whole! + part!)) return null
-  if (flags!.toLowerCase().split(/\s+/).some((flag) => UNITS.has(flag))) return null
+  if (UNITS.has(flags!.trim().split(' ')[0]!.toLowerCase())) return null
   const cents = toCents(`${whole}.${part}`)
   const negative = Boolean(minus || paren || innerMinus || trailing)
   return { before: tidy(row.slice(0, found.index)), cents: negative ? -cents : cents }
@@ -46,7 +46,7 @@ function splitPrice(row: string): Priced | null {
 /** "1.24 lb @ 0.59/lb", also "2.45 lb @ 1 lb /0.58". */
 const WEIGHT = /(\d{1,3}\s?[.,]\s?\d{1,3})\s?(?:lbs?|[1I]bs?|kg)\s*(?:[@®©]|\bat\b)\s*(?:1\s?(?:lb|[1I]b|kg)\s?)?\/?\s?\$?\s?(\d{1,3}\s?[.,]\s?\d{2})(?:\s?usd)?(?:\s?\/\s?(?:lb|[1I]b|kg))?/i
 /** "2 @ 1.99", "2 @ 2/5.00", "3 AT 1 FOR 0.68", "6EA @ $0.19/EA". */
-const COUNT = /(?<![\d.,])(\d{1,3})\s?(?:ea\.?\s?)?(?:[@®©]|\bat\b)\s*(?:(\d{1,2})\s*(?:\/|\bfor\b)\s*)?\$?\s?(\d{1,3}\s?[.,]\s?\d{2})(?:\s?(?:\/\s?(?:ea|each)\b|(?:ea|each)\b))?/i
+const COUNT = /(?<![\d.,])(\d{1,3})\s?(?:ea\.?\s?)?(?:[@®©][.,]?|\bat\b)\s*(?:(\d{1,2})\s*(?:\/|\bfor\b)\s*)?\$?\s?(\d{1,3}\s?[.,]\s?\d{2})(?:\s?(?:\/\s?(?:ea|each)\b|(?:ea|each)\b))?/i
 
 /** How many, or that it was weighed, with what that should come to. */
 interface Spec { quantity: number | null; weighed: boolean; expected: number | null }
@@ -87,7 +87,8 @@ function cleanName(raw: string): string {
   let hadCode = false
   while (words.length > 1) {
     const [first, second] = [words[0]!, words[1]!]
-    if (isEndCode(first) || /^[*#+-]+$/.test(first)) words.shift()
+    // A lone sign or small letter is a speck, not part of a name.
+    if (isEndCode(first) || /^(?:[^A-Za-z0-9]+|[a-zIL])$/.test(first)) words.shift()
     // Costco and Aldi put a tax letter before the item number.
     else if (/^[A-Z]$/.test(first) && isEndCode(second)) words.splice(0, 2)
     else break
@@ -130,6 +131,8 @@ const NOT_ITEM = /^(?:(?:state |sales |total )?tax(?: \d.*)?$|[a-z] (?:taxable|i
 const ONLY_TOLD = /you save|you saved|\bsaved\b|total (?:savings|discount|coupons)|savings (?:summary|total)|^reg(?:ular)? (?:price|retail)|^was\b|your savings/
 const TAKEN_OFF = /coupon|\bcpn\b|savings|discount|\bpromo\b|markdown|price cut/
 const VOID = /\bvoid(?:ed)?\b/
+/** Creases and edges read as single signs before the words of a row. */
+const MARGIN = /^(?:(?:\S|\S*[*#%]\S*) +)+/
 
 // ---- Store and date ----
 
@@ -137,6 +140,7 @@ function findStore(rows: string[]): string {
   for (const row of rows.slice(0, 8)) {
     if (splitPrice(row)) break
     const name = row
+      .replace(/^.*\|\s*(?=(?:.*[A-Za-z]){3})/, '')
       .replace(/^.*?\b(?:welcome to|thank you for shopping(?: at)?)\b/i, '')
       .replace(/(?:\bstore ?)?#\s?\d+.*$/i, '')
       .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).]+$/g, '')
@@ -144,7 +148,7 @@ function findStore(rows: string[]): string {
     const letters = signs.replace(/[^A-Za-z]/g, '').length
     if (letters < 3 || letters < signs.length * 0.6) continue
     if (/^\d|\d{3}[-. )]+\d{4}|\breceipt\b|^welcome\b|^thank/i.test(name)) continue
-    return name.slice(0, MAX_STORE).trim()
+    return name.replace(/(?: +[a-z|])+$/, '').slice(0, MAX_STORE).trim()
   }
   return ''
 }
@@ -285,14 +289,14 @@ function readLines(rows: string[]): ReceiptLine[] {
       quantity = Number(inline[1]) || null
       name = tidy(name.slice(0, inline.index) + name.slice(inline.index + inline[0].length))
     }
-    const words = keywords(name)
+    const words = keywords(name.replace(MARGIN, ''))
     // Some stores print the shelf price beside the price paid.
     for (let shelf = splitPrice(name); shelf && isName(shelf.before); shelf = splitPrice(name)) name = shelf.before
     name = cleanName(name)
 
-    if (isTotal(keywords(name))) break
+    if (isTotal(keywords(name.replace(MARGIN, '')))) break
     if (VOID.test(words)) {
-      const rest = cleanName(name.replace(/\bvoid(?:ed)?\b|\bitem\b|\bentry\b/gi, '').replace(/\*/g, ''))
+      const rest = cleanName(name.replace(MARGIN, '').replace(/\bvoid(?:ed)?\b|\bitem\b|\bentry\b/gi, '').replace(/\*/g, ''))
       if (price && isName(rest)) remove(findLine(rest, Math.abs(price.cents)))
       else voiding = { before: /void(?:ed)? (?:entry|item)/.test(words) }
       continue
@@ -327,7 +331,8 @@ function readLines(rows: string[]): ReceiptLine[] {
 }
 
 export function parseReceipt(text: string, today: string): Receipt {
-  const rows = text.split(/\r?\n/).map(tidy).filter(Boolean)
+  // A "V" is often seen as its two strokes.
+  const rows = text.replace(/\\[J\/](?=[A-Za-z])/g, 'V').split(/\r?\n/).map(tidy).filter(Boolean)
   return { store: findStore(rows), boughtOn: findDate(rows, today), lines: readLines(dropLineNumbers(rows)) }
 }
 
@@ -356,7 +361,7 @@ SHORT.wht = 'white'
 const BRANDS = new Set((
   'gv great value ks kirkland signature sig kro kroger simple truth gg good gather nb publix heb hcf tj trader joes ' +
   'mm market pantry lucerne tillamook bounty charmin clorox glad dawn tide gain dole chiquita horizon oroweat ' +
-  'barilla chobani folgers land lakes kraft heinz friendly farms simply nature'
+  'barilla chobani folgers land o lakes kraft heinz friendly farms simply nature'
 ).split(' '))
 
 /** Extra words that leave a receipt line the same thing to shop for. */

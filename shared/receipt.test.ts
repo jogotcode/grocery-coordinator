@@ -64,6 +64,22 @@ describe('prices', () => {
     expect(read(row)).toEqual([line('MILK', 499)])
   })
 
+  it('reads past a tax letter seen as a zero, and a speck after a price', () => {
+    expect(read('MILK 3.48 0', 'EGGS 8.99. E')).toEqual([line('MILK', 348), line('EGGS', 899)])
+    expect(read('MILK 3.00', 'BREAD 2.00', 'MILK 3.00-0')).toEqual([line('BREAD', 200)])
+  })
+
+  it('reads past specks at the edges of a row', () => {
+    expect(read('j KRO PASTA 1.00 F   l', '~ CHEESE 5.00', '! BREAD 2.00 F |'))
+      .toEqual([line('KRO PASTA', 100), line('CHEESE', 500), line('BREAD', 200)])
+    expect(read('BANANAS 1.28 8 |')).toEqual([line('BANANAS', 128)])
+    expect(read('2 @.2/5.00', 'CHEESE 5.00')).toEqual([line('CHEESE', 500, 2)])
+  })
+
+  it('reads past a tax letter seen as a digit or sign stuck to the price', () => {
+    expect(read('MILK 3.995', 'PEAS 2.188', 'LIMES 1.50 §')).toEqual([line('MILK', 399), line('PEAS', 218), line('LIMES', 150)])
+  })
+
   it('reads digits mistaken for letters in a price', () => {
     expect(read('MILK 4.9S')).toEqual([line('MILK', 495)])
     expect(read('EGGS l.29 F')).toEqual([line('EGGS', 129)])
@@ -157,6 +173,14 @@ describe('discounts and voids', () => {
     expect(read(...rows)).toEqual([line('BREAD', 200)])
   })
 
+  it('knows a "V" seen as two strokes', () => {
+    expect(read('BREAD 2.00', '** \\JOIDED ENTRY **', 'MILK 3.00')).toEqual([line('BREAD', 200)])
+  })
+
+  it('finds the voided item past a speck in the margin', () => {
+    expect(read('I KRO PASTA 1.00', 'BREAD 2.00', 'I     VOID KRO PASTA 1.00-')).toEqual([line('BREAD', 200)])
+  })
+
   it('skips a voided line that was never listed', () => {
     expect(read('BREAD 2.00', '** VOIDED ENTRY **', 'MILK 3.00')).toEqual([line('BREAD', 200)])
   })
@@ -173,6 +197,13 @@ describe('lines that are not items', () => {
   it('keeps items whose names merely sound like them', () => {
     expect(read('GREETING CARD 4.99', 'CASHEWS 6.00', 'GM TOTAL CEREAL 3.99', 'TAXI TOY 2.00').map((one) => one.text))
       .toEqual(['GREETING CARD', 'CASHEWS', 'GM TOTAL CEREAL', 'TAXI TOY'])
+  })
+
+  it('sees past specks in the margin', () => {
+    expect(read('MILK 2.00', 'j *%%%x TOTAL 2.00', 'SOMETHING 9.00')).toEqual([line('MILK', 200)])
+    expect(read('MILK 2.00', '*#kk BALANCE 2.00')).toEqual([line('MILK', 200)])
+    expect(read('1 Mastercard 2.00', '8 CHANGE 0.00')).toEqual([])
+    expect(parseReceipt('PE | TARGET\n', TODAY).store).toBe('TARGET')
   })
 
   it('stops at the totals, also misread ones', () => {
