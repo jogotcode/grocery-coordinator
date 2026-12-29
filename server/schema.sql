@@ -132,3 +132,24 @@ CREATE TABLE IF NOT EXISTS batches (
   item_ids text[] NOT NULL,
   PRIMARY KEY (household_id, request_id)
 );
+
+-- `ingredients` holds [{name, amount}], `steps` a list of sentences. A removed recipe stays as an
+-- empty row, so that the request that made it, sent again, does not make it anew.
+CREATE TABLE IF NOT EXISTS recipes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  household_id uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+  request_id uuid NOT NULL,
+  name text NOT NULL,
+  ingredients jsonb NOT NULL,
+  steps jsonb NOT NULL,
+  version integer NOT NULL DEFAULT 1,
+  removed boolean NOT NULL DEFAULT false
+);
+CREATE UNIQUE INDEX IF NOT EXISTS recipes_request ON recipes (household_id, request_id);
+
+CREATE TABLE IF NOT EXISTS recipe_photos (
+  recipe_id uuid PRIMARY KEY REFERENCES recipes (id) ON DELETE CASCADE,
+  content_type text NOT NULL,
+  bytes bytea NOT NULL,
+  version integer NOT NULL DEFAULT 1
+);
