@@ -35,13 +35,15 @@ export interface ScanState {
   sending: boolean
   /** While there is one, the draft cannot be changed or thrown away. */
   sent: SentShop | null
+  /** How often the server has failed on what was sent. */
+  failures: number
   finishError: string
   /** The shop just finished, until its summary is shown. */
   finished: string | null
 }
 
 const EMPTY: ScanState = {
-  draft: null, progress: null, error: '', typed: null, sending: false, sent: null, finishError: '', finished: null,
+  draft: null, progress: null, error: '', typed: null, sending: false, sent: null, failures: 0, finishError: '', finished: null,
 }
 
 type Saved = Pick<ScanState, 'draft' | 'sent'>
@@ -130,8 +132,15 @@ function createScan(owner: string | null) {
       // Nothing of a draft discarded meanwhile, by signing out, comes back.
       if (state.draft?.requestId !== draft.requestId) return
       if ('saved' in outcome) set({ ...EMPTY, finished: outcome.saved.id })
-      else if ('refused' in outcome) set({ sending: false, sent: null, finishError: outcome.refused.message })
-      else set({ sending: false, sent: { ...sent, lost: true } })
+      else if ('refused' in outcome) set({ sending: false, sent: null, failures: 0, finishError: outcome.refused.message })
+      else set({ sending: false, sent: { ...sent, lost: true }, failures: state.failures + Number(outcome.broken) })
+    },
+    /**
+     * Unlocks a shop the server fails on. The draft keeps its id, so that a shop which was saved
+     * after all is not counted twice.
+     */
+    giveUp() {
+      if (!state.sending) set({ sent: null, failures: 0, finishError: '' })
     },
     /** The finished shop's summary is on the screen. */
     shown: () => set({ finished: null }),

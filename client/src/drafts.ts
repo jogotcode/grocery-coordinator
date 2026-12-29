@@ -23,6 +23,10 @@ export interface Draft {
   photo: Blob | null
   /** It had a photo, which a reload did not keep. */
   hadPhoto?: boolean
+  /** The recipe being changed had a photo. */
+  theirPhoto?: boolean
+  /** Changes that were sent and got no answer, so the server may hold one of them. */
+  unanswered?: RecipeContent[]
 }
 
 export const BLANK: Draft = {
@@ -33,7 +37,7 @@ const said = ({ name, ingredients, steps }: Recipe): RecipeContent => ({ name, i
 
 export const draftOf = (recipe: Recipe): Draft => ({
   ...BLANK, name: recipe.name, ingredients: recipe.ingredients, text: recipe.steps.join('\n'),
-  base: recipe.version, was: said(recipe),
+  base: recipe.version, was: said(recipe), theirPhoto: recipe.photoUrl !== null,
 })
 
 /** What saving it would send. */
@@ -48,12 +52,17 @@ export function contentOf(draft: Draft): RecipeContent {
 
 const same = (a: RecipeContent, b: RecipeContent) => JSON.stringify(a) === JSON.stringify(b)
 
-/** Whether the person has typed or chosen anything. */
-function changed(draft: Draft, recipe: Recipe | null): boolean {
-  const start = recipe ? draftOf(recipe) : BLANK
+/** Whether there is anything to keep: something typed or chosen, or sent without an answer. */
+function changed(draft: Draft): boolean {
+  const start: Draft = draft.was
+    ? { ...BLANK, name: draft.was.name, ingredients: draft.was.ingredients, text: draft.was.steps.join('\n') }
+    : BLANK
   const typed = (one: Draft) => JSON.stringify([one.name, one.ingredients, one.item, one.amount, one.text])
-  return draft.photo !== null || draft.hadPhoto === true || typed(draft) !== typed(start)
+  return draft.photo !== null || draft.hadPhoto === true || !!draft.unanswered?.length || typed(draft) !== typed(start)
 }
+
+/** How many unanswered changes are remembered. */
+const UNANSWERED = 5
 
 export interface Entry {
   draft: Draft
@@ -61,6 +70,8 @@ export interface Entry {
   sent: (RecipeContent & { requestId: string }) | null
   /** No answer came, so it may or may not be saved. */
   lost: boolean
+  /** How often the server has failed on a new recipe. */
+  failures: number
   sending: boolean
   error: string
   /** Someone else saved a change first. */
@@ -75,7 +86,7 @@ export interface Saved {
 
 type Kept = Record<string, Pick<Entry, 'draft' | 'sent'>>
 
-const IDLE = { sent: null, lost: false, sending: false, error: '', conflict: false }
+const IDLE = { sent: null, lost: false, failures: 0, sending: false, error: '', conflict: false }
 
 function createDrafts(owner: string | null) {
   const name = owner && `drafts:${owner}`
@@ -83,6 +94,10 @@ function createDrafts(owner: string | null) {
   let state: Record<string, Entry> = Object.fromEntries(Object.entries((name && kept<Kept>(name)) || {})
     .map(([key, one]) => [key, { ...IDLE, ...one, lost: one.sent !== null }]))
   const done = new Map<string, Saved>()
+  /** How many screens show each draft. */
+  const watched = new Map<string, number>()
+  /** Photos that did not go with nobody there to hear it, by recipe. */
+  let notices: Record<string, { notice: string; photoUrl: string | null }> = {}
   const listeners = new Set<() => void>()
   let dropped = false
 
@@ -110,8 +125,9 @@ function createDrafts(owner: string | null) {
         notice = failed((err as Error).message)
       }
     } else if (draft.hadPhoto) notice = failed('Edit the recipe to choose it again.')
-    // With no screen here and nothing amiss, there is nothing left to show.
-    if (listeners.size || notice) done.set(key, { recipe, notice })
+    // Only a screen that is here is told: a later one must not be closed by an old save.
+    if (watched.has(key)) done.set(key, { recipe, notice })
+    else if (notice) notices = { ...notices, [recipe.id]: { notice, photoUrl: recipe.photoUrl } }
     set(key, null)
   }
 
@@ -122,11 +138,29 @@ function createDrafts(owner: string | null) {
       return () => { listeners.delete(listener) }
     },
     snapshot: () => state,
+    /** A screen shows this draft, until the returned function is called. */
+    watch(key: string) {
+      watched.set(key, (watched.get(key) ?? 0) + 1)
+      return () => {
+        const left = watched.get(key)! - 1
+        if (left) return void watched.set(key, left)
+        watched.delete(key)
+        done.delete(key)
+      }
+    },
+    notices: () => notices,
+    /** The notice about this recipe has been seen. */
+    read(recipeId: string) {
+      if (!notices[recipeId]) return
+      const { [recipeId]: _, ...others } = notices
+      notices = others
+      listeners.forEach((listener) => listener())
+    },
     drop: () => { dropped = true },
-    /** `recipe` is the one being changed: a draft that says what it says is forgotten. */
-    change(key: string, draft: Draft, recipe: Recipe | null) {
+    /** A draft that says what it started from is forgotten. */
+    change(key: string, draft: Draft) {
       if (locked(state[key])) return
-      if (!changed(draft, recipe)) return state[key] && set(key, null)
+      if (!changed(draft)) return state[key] && set(key, null)
       set(key, { ...IDLE, conflict: state[key]?.conflict ?? false, draft })
     },
     discard(key: string) {
@@ -139,32 +173,56 @@ function createDrafts(owner: string | null) {
     async save(key: string, recipe: Recipe | null, over = false) {
       const entry = state[key]
       if (!entry || entry.sending) return
-      const draft = over && recipe ? { ...entry.draft, base: recipe.version, was: said(recipe) } : entry.draft
+      let draft = over && recipe ? { ...entry.draft, base: recipe.version, was: said(recipe) } : entry.draft
+      const before = draft.unanswered
+      /** It says what was sent from here, so no one else's change is in it. */
+      const ours = (theirs: Recipe) => before?.some((one) => same(one, said(theirs))) ?? false
+      if (recipe && draft.base !== null && recipe.version > draft.base && ours(recipe)) {
+        draft = { ...draft, base: recipe.version, was: said(recipe) }
+      }
       let sent = entry.sent
       if (!sent) {
         const checked = checkRecipe(contentOf(draft))
         if ('problem' in checked) return set(key, { ...entry, error: checked.problem })
         if (!recipe) sent = { requestId: newId(), ...checked.recipe }
         else {
+          // With only the photo changed, what others wrote meanwhile is not in the way.
+          const unchanged = !before && draft.was && same(checked.recipe, draft.was)
+          // Kept before it goes, in case the page goes before the answer comes.
+          if (!unchanged) draft = { ...draft, unanswered: [...(before ?? []), checked.recipe].slice(-UNANSWERED) }
           set(key, { ...IDLE, draft, sending: true })
+          const put = (version: number | null) =>
+            api<Recipe>('PUT', `/recipes/${key}`, { version, ...checked.recipe })
           try {
-            // With only the photo changed, what others wrote meanwhile is not in the way.
-            const unchanged = draft.was && same(checked.recipe, draft.was)
-            const saved = unchanged ? recipe
-              : await api<Recipe>('PUT', `/recipes/${key}`, { version: draft.base, ...checked.recipe })
+            const saved = unchanged ? recipe : await put(draft.base).catch(async (err) => {
+              if ((err as { code?: string }).code !== 'changed' || !before) throw err
+              // The screen may not have heard yet that the earlier send was saved.
+              const theirs = (await api<{ recipes: Recipe[] }>('GET', '/recipes')).recipes.find((one) => one.id === key)
+              if (!theirs || !ours(theirs)) throw err
+              draft = { ...draft, base: theirs.version, was: said(theirs) }
+              return put(theirs.version)
+            })
             await finish(key, saved, draft)
           } catch (err) {
-            const conflict = (err as { code?: string }).code === 'changed'
+            const { code, status = 0 } = err as { code?: string; status?: number }
+            // A refusal: this one was not saved.
+            if (status >= 400 && status < 500) draft = { ...draft, unanswered: before }
+            const conflict = code === 'changed'
             set(key, { ...IDLE, draft, conflict, error: conflict ? '' : (err as Error).message })
           }
           return
         }
       }
-      set(key, { ...IDLE, draft, sent, lost: entry.lost, sending: true })
+      set(key, { ...IDLE, draft, sent, lost: entry.lost, failures: entry.failures, sending: true })
       const outcome = await sendLocked<Recipe>('/recipes', sent)
       if ('saved' in outcome) await finish(key, outcome.saved, draft)
       else if ('refused' in outcome) set(key, { ...IDLE, draft, error: outcome.refused.message })
-      else set(key, { ...IDLE, draft, sent, lost: true })
+      else set(key, { ...IDLE, draft, sent, lost: true, failures: entry.failures + Number(outcome.broken) })
+    },
+    /** Unlocks a new recipe the server fails on. It may have been saved, and is sent anew. */
+    giveUp(key: string) {
+      const entry = state[key]
+      if (entry && !entry.sending) set(key, { ...IDLE, draft: entry.draft })
     },
     /** The recipe just saved, once. */
     taken(key: string): Saved | null {

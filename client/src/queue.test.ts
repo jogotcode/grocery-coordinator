@@ -122,3 +122,28 @@ describe('sending the group', () => {
     unwatch()
   })
 })
+
+describe('a group the server keeps failing on', () => {
+  beforeEach(() => {
+    vi.stubGlobal('sessionStorage', memoryStorage())
+    vi.mocked(api).mockReset()
+  })
+  afterEach(() => {
+    queueFor(null)
+    vi.unstubAllGlobals()
+  })
+
+  it('can be changed again when given up, and is then sent anew', async () => {
+    vi.mocked(api).mockRejectedValue(new ApiError('Something went wrong.', 'server_error', 500))
+    const queue = queueFor('w1')
+    await send(queue, entry('Rice'))
+    await send(queue)
+    expect(queue.snapshot().failures).toBe(2)
+    queue.giveUp()
+    expect(queue.snapshot()).toMatchObject({ sent: null, failures: 0 })
+    expect(names(queue.entries())).toEqual([['Rice', 1]])
+    await send(queue)
+    expect(new Set(bodies()).size).toBe(2)
+    expect(queue.snapshot().failures).toBe(1)
+  })
+})

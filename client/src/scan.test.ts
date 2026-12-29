@@ -108,3 +108,16 @@ test('a year typed as 0026 is refused before anything is sent', async () => {
   expect(scan.snapshot().finishError).toBe('Enter a date from the year 2000 on.')
   expect(api).not.toHaveBeenCalled()
 })
+
+test('a shop the server keeps failing on can be changed again, and keeps its id so it cannot count twice', async () => {
+  const scan = drafted('w2')
+  vi.mocked(api).mockRejectedValue(new ApiError('Something went wrong.', 'server_error', 500))
+  await scan.finish(items)
+  await scan.finish(items)
+  expect(scan.snapshot().failures).toBe(2)
+  const id = scan.snapshot().draft!.requestId
+  scan.giveUp()
+  expect(scan.snapshot()).toMatchObject({ sent: null, failures: 0, draft: { requestId: id } })
+  scan.change(rename('Changed'))
+  expect(scan.snapshot().draft!.store).toBe('Changed')
+})

@@ -73,4 +73,27 @@ describe('adding what is missing', () => {
     await sending
     expect(sessionStorage.length).toBe(0)
   })
+
+  it('hands over the items before it says that they are added', async () => {
+    vi.mocked(api).mockResolvedValue({ items: [null] })
+    const adding = addingFor('g')
+    const seen: unknown[] = []
+    await adding.send('r1', items, (got) => seen.push(got, adding.snapshot().r1!.added))
+    expect(seen).toEqual([[null], null])
+  })
+
+  it('can be given up after the server failed twice, not after silence', async () => {
+    vi.mocked(api).mockRejectedValue(lost())
+    const adding = addingFor('h')
+    await adding.send('r1', items)
+    await adding.send('r1', items)
+    expect(adding.snapshot().r1!.failures).toBe(0)
+    vi.mocked(api).mockRejectedValue(new ApiError('Something went wrong.', 'server_error', 500))
+    await adding.send('r1', items)
+    await adding.send('r1', items)
+    expect(adding.snapshot().r1!.failures).toBe(2)
+    adding.giveUp('r1')
+    expect(adding.snapshot().r1).toBeUndefined()
+    expect(sessionStorage.length).toBe(0)
+  })
 })

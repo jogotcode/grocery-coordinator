@@ -482,6 +482,8 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .ingredients button.tile-link, .ingredients .tile-link { width: 100%; gap: 0; padding: 0; border: 0; background: transparent; color: #000000; text-align: left; }
 /* A short name keeps its amount beside it, also on a narrow tile; a long one gives it the next line. */
 .ingredients .tile-name { flex: 1 1 auto; }
+/* Keeps an amount apart from the next tile's name, where tiles are narrow. */
+.ingredients .tile-caption { padding-inline-end: 8px; }
 .tile-amount { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 .steps { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 24px; overflow-wrap: anywhere; }
 .steps li { padding-left: 2px; }
@@ -489,6 +491,7 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .recipe-actions .button { min-width: 0; }
 .added:not(:empty) { font-weight: 500; text-align: center; }
 .added-link { margin-bottom: 4px; }
+.give-up { margin: 12px 0; }
 .recipe .add-send .error { margin: 0 0 12px; }
 
 @media (max-width: 799px) {

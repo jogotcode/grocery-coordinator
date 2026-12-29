@@ -34,7 +34,7 @@ export function AddItem() {
   const queueing = useAction()
   const reading = useAction()
   const [queue] = useState(() => queueFor(queueOwner(me!.user.id, me!.household!.id)))
-  const { entries: queued, sent, sending, error: refusal, done } = useSyncExternalStore(queue.subscribe, queue.snapshot)
+  const { entries: queued, sent, sending, failures, error: refusal, done } = useSyncExternalStore(queue.subscribe, queue.snapshot)
   const [leaving, setLeaving] = useState(false)
   const here = useRef(true)
   const [name, setName] = useState('')
@@ -282,7 +282,8 @@ export function AddItem() {
           </fieldset>
         </div>
         <div className="add-send">
-          {sent?.lost ? <Unconfirmed sending={sending} onRetry={() => send(null)} /> : (
+          {sent?.lost ? <Unconfirmed sending={sending} failures={failures} onRetry={() => send(null)}
+            onGiveUp={() => { queue.giveUp(); void reload() }} /> : (
             <>
               <ErrorText>{reading.error || adding.error || refusal || error}</ErrorText>
               <Button type="submit" disabled={locked || reading.busy || count === 0}>

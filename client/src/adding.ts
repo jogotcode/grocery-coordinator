@@ -1,5 +1,5 @@
 /** "Add what's missing to the list", for each recipe: kept until the server is known to have it or not. */
-import type { NewItem } from '../../shared/types.js'
+import type { Item, NewItem } from '../../shared/types.js'
 import { keep, kept, sendLocked } from './kept.js'
 import { newId } from './queue.js'
 
@@ -10,13 +10,15 @@ export interface Adding {
   sent: Body | null
   /** No answer came, so it may or may not have added them. */
   lost: boolean
+  /** How often the server has failed on what was sent. */
+  failures: number
   sending: boolean
   error: string
   /** How many were just added, until the screen is left. */
   added: number | null
 }
 
-const IDLE: Adding = { sent: null, lost: false, sending: false, error: '', added: null }
+const IDLE: Adding = { sent: null, lost: false, failures: 0, sending: false, error: '', added: null }
 
 function createAdding(owner: string | null) {
   const name = owner && `adding:${owner}`
@@ -44,17 +46,26 @@ function createAdding(owner: string | null) {
     },
     snapshot: () => state,
     drop: () => { dropped = true },
-    /** Sends these, or repeats what went without an answer. True once they are added. */
-    async send(recipeId: string, items: NewItem[]): Promise<boolean> {
+    /**
+     * Sends these, or repeats what went without an answer. True once they are added; `got` hears
+     * of the items before anyone hears that.
+     */
+    async send(recipeId: string, items: NewItem[], got?: (items: (Item | null)[]) => void): Promise<boolean> {
       const before = state[recipeId] ?? IDLE
       if (before.sending) return false
       const sent = before.sent ?? { requestId: newId(), items }
-      set(recipeId, { ...IDLE, sent, lost: before.lost, sending: true })
-      const outcome = await sendLocked('/items/batch', sent)
-      if ('saved' in outcome) set(recipeId, { ...IDLE, added: sent.items.length })
-      else if ('refused' in outcome) set(recipeId, { ...IDLE, error: outcome.refused.message })
-      else set(recipeId, { ...IDLE, sent, lost: true })
+      set(recipeId, { ...IDLE, sent, lost: before.lost, failures: before.failures, sending: true })
+      const outcome = await sendLocked<{ items: (Item | null)[] }>('/items/batch', sent)
+      if ('saved' in outcome) {
+        got?.(outcome.saved.items)
+        set(recipeId, { ...IDLE, added: sent.items.length })
+      } else if ('refused' in outcome) set(recipeId, { ...IDLE, error: outcome.refused.message })
+      else set(recipeId, { ...IDLE, sent, lost: true, failures: before.failures + Number(outcome.broken) })
       return 'saved' in outcome
+    },
+    /** Stops repeating what the server fails on. It may have been added. */
+    giveUp(recipeId: string) {
+      if (!state[recipeId]?.sending) set(recipeId, null)
     },
     /** What was said about it has been seen. */
     seen(recipeId: string) {

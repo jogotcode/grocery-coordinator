@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent,
 import { flushSync } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router'
 import { matchItem, splitIngredients } from '../../../shared/recipes.js'
-import { tidyName } from '../../../shared/names.js'
+import { cut, tidyName } from '../../../shared/names.js'
 import {
   INGREDIENTS_MESSAGE, ITEM_NAME, MAX_AMOUNT, MAX_INGREDIENTS, nameMessage, RECIPE_NAME, RECIPE_REMOVED_MESSAGE,
 } from '../../../shared/rules.js'
@@ -34,7 +34,16 @@ function Form({ id }: { id: string | null }) {
   const [drafts] = useState(() => draftsFor(queueOwner(me!.user.id, me!.household!.id)))
   const entry = useSyncExternalStore(drafts.subscribe, drafts.snapshot)[key]
   const recipe = (id && recipes?.find((one) => one.id === id)) || null
-  const draft = entry?.draft ?? (recipe ? draftOf(recipe) : BLANK)
+  /**
+   * The recipe as it was when the form opened. What others save meanwhile does not move what is
+   * being edited: saving then says so.
+   */
+  const [opened, setOpened] = useState<Recipe | null>(null)
+  if (recipe && !opened && !entry) setOpened(recipe)
+  const started = opened ?? recipe
+  const draft = entry?.draft ?? (started ? draftOf(started) : BLANK)
+  const loading = useAction()
+  const conflict = useRef<HTMLParagraphElement>(null)
   const preview = useBlobUrl(draft.photo)
   const reading = useAction()
   const [wrong, setWrong] = useState('')
@@ -52,8 +61,10 @@ function Form({ id }: { id: string | null }) {
   const say = (text: string) => setSaid((last) => ({ text, times: last.times + 1 }))
   const change = (next: Partial<Draft>) => {
     setWrong('')
-    drafts.change(key, { ...draft, ...next }, recipe)
+    drafts.change(key, { ...draft, ...next })
   }
+
+  useEffect(() => drafts.watch(key), [drafts, key])
 
   // Also on coming back here, if the screen was left while it was on its way.
   useEffect(() => {
@@ -69,7 +80,9 @@ function Form({ id }: { id: string | null }) {
 
   // Someone else changed or removed it first: fetch theirs.
   useEffect(() => {
-    if (entry?.conflict) void reload()
+    if (!entry?.conflict) return
+    conflict.current?.focus()
+    void reload()
   }, [entry?.conflict, reload])
   useEffect(() => {
     if (entry?.error === RECIPE_REMOVED_MESSAGE) void reload()
@@ -90,7 +103,7 @@ function Form({ id }: { id: string | null }) {
     const text = event.clipboardData.getData('text')
     if (!/[\r\n]/.test(text.trim())) return
     event.preventDefault()
-    const found = splitIngredients(text).map((one) => ({ ...one, amount: one.amount.slice(0, MAX_AMOUNT) }))
+    const found = splitIngredients(text).map((one) => ({ ...one, amount: cut(one.amount, MAX_AMOUNT) }))
     if (!found.length) return
     if (draft.ingredients.length + found.length > MAX_INGREDIENTS) return setWrong(INGREDIENTS_MESSAGE)
     change({ ingredients: [...draft.ingredients, ...found] })
@@ -132,12 +145,27 @@ function Form({ id }: { id: string | null }) {
     save()
   }
 
-  function discard() {
-    drafts.discard(key)
-    setWrong('')
-    say(id ? 'Your changes were discarded.' : 'The form is empty.')
+  /** The form starts over, from the recipe as it is now. */
+  function startOver(announcement: string) {
+    flushSync(() => {
+      drafts.discard(key)
+      setOpened(null)
+      setWrong('')
+    })
+    say(announcement)
     form.current!.querySelector<HTMLElement>('h1')!.focus()
   }
+
+  const discard = () => startOver(id ? 'Your changes were discarded.' : 'The form is empty.')
+
+  const loadTheirs = () => loading.run(async () => {
+    const failed = await reload()
+    if (failed !== null) throw new Error(failed)
+    startOver('Theirs is loaded.')
+  })
+
+  /** It had a photo, which went with it, and none was chosen since. */
+  const photoGone = removed && !draft.photo && !draft.hadPhoto && (draft.theirPhoto || !!opened?.photoUrl)
 
   const backButton = <IconButton className="back" label="Back" icon="back" onClick={back} />
 
@@ -176,7 +204,7 @@ function Form({ id }: { id: string | null }) {
                 run={reading.run} onPhoto={(photo) => {
                   // The newest draft: reading a picture takes a moment.
                   const now = drafts.snapshot()[key]?.draft ?? draft
-                  drafts.change(key, { ...now, photo }, recipe)
+                  drafts.change(key, { ...now, photo })
                 }} />
             </div>
             <Field label="Recipe name" maxLength={RECIPE_NAME.max} autoComplete="off" value={draft.name}
@@ -221,24 +249,32 @@ function Form({ id }: { id: string | null }) {
           </fieldset>
         </div>
         <div className="add-send">
-          {entry?.lost ? <Unconfirmed sending={entry.sending} onRetry={() => save()} /> : (
+          {entry?.lost ? (
+            <Unconfirmed sending={entry.sending} failures={entry.failures} onRetry={() => save()}
+              onGiveUp={() => drafts.giveUp(key)} />
+          ) : (
             <>
-              <ErrorText>
-                {removed ? RECIPE_REMOVED_MESSAGE
-                  : entry?.conflict ? 'Someone else changed this recipe while you were editing it.'
-                    : reading.error || entry?.error}
-              </ErrorText>
               {entry?.conflict && !removed ? (
-                <div className="dialog-actions">
-                  <Button disabled={entry.sending} onClick={() => { drafts.discard(key); say('Theirs is loaded.') }}>
-                    Load theirs
-                  </Button>
-                  <Button variant="outline" disabled={entry.sending} onClick={() => save(true)}>Save over theirs</Button>
-                </div>
+                <>
+                  <p key="conflict" ref={conflict} className="error" role="alert" tabIndex={-1}>
+                    Someone else changed this recipe while you were editing it.
+                  </p>
+                  <ErrorText>{loading.error}</ErrorText>
+                  <div className="dialog-actions">
+                    <Button disabled={entry.sending || loading.busy} onClick={loadTheirs}>Load theirs</Button>
+                    <Button variant="outline" disabled={entry.sending || loading.busy} onClick={() => save(true)}>
+                      Save over theirs
+                    </Button>
+                  </div>
+                </>
               ) : (
-                <Button type="submit" disabled={locked || reading.busy || done || (id !== null && recipes === null)}>
-                  {removed ? 'Save as a new recipe' : 'Save recipe'}
-                </Button>
+                <>
+                  <ErrorText>{removed ? RECIPE_REMOVED_MESSAGE : reading.error || entry?.error}</ErrorText>
+                  {photoGone && <p className="give-up">Its photo was removed with it. Choose it again to keep one.</p>}
+                  <Button type="submit" disabled={locked || reading.busy || done || (id !== null && recipes === null)}>
+                    {removed ? 'Save as a new recipe' : 'Save recipe'}
+                  </Button>
+                </>
               )}
             </>
           )}
@@ -264,7 +300,7 @@ function DraftTile({ ingredient, items, onClick }: { ingredient: Ingredient; ite
       <button type="button" className="tile-link" aria-label={amount ? `Edit ${name}, ${amount}` : `Edit ${name}`}
         onClick={onClick}>
         <span className="tile-picture">
-          <ItemPicture item={{ name, photoUrl: matchItem(name, items)?.photoUrl ?? null }} />
+          <ItemPicture item={{ name, photoUrl: matchItem(name, items, amount)?.photoUrl ?? null }} />
         </span>
         <span className="tile-caption">
           <span className="tile-name">{name}</span>

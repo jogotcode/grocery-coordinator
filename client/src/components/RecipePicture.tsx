@@ -9,7 +9,7 @@ export function RecipePicture({ recipe, items }: { recipe: Recipe; items: Item[]
     <span className="pair" aria-hidden="true">
       {recipe.ingredients.slice(0, 2).map((one, place) => (
         <span key={place}>
-          <ItemPicture item={{ name: one.name, photoUrl: matchItem(one.name, items)?.photoUrl ?? null }} />
+          <ItemPicture item={{ name: one.name, photoUrl: matchItem(one.name, items, one.amount)?.photoUrl ?? null }} />
         </span>
       ))}
     </span>

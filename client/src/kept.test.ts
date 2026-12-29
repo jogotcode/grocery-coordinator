@@ -18,7 +18,8 @@ test('only a definite refusal is a refusal: silence, a failing server and a time
   // 200 is an answer that could not be read; 401, 408 and 429 say nothing about an earlier send.
   for (const status of [0, 200, 401, 408, 429, 500, 503]) {
     vi.mocked(api).mockRejectedValueOnce(new ApiError('?', 'x', status))
-    expect(await sendLocked('/shops', {}), String(status)).toEqual({ unknown: true })
+    // A server that fails is told apart from one that cannot be heard.
+    expect(await sendLocked('/shops', {}), String(status)).toEqual({ unknown: true, broken: status >= 500 })
   }
 })
 

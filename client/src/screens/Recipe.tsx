@@ -5,6 +5,7 @@ import { RECIPE_REMOVED_MESSAGE } from '../../../shared/rules.js'
 import type { Ingredient, Item } from '../../../shared/types.js'
 import { addingFor } from '../adding.js'
 import { api, ApiError } from '../api.js'
+import { draftsFor } from '../drafts.js'
 import { RecipePicture } from '../components/RecipePicture.js'
 import { Unconfirmed } from '../components/Unconfirmed.js'
 import { useList } from '../list.js'
@@ -21,7 +22,7 @@ export function Recipe() {
 
 function Details({ id }: { id: string }) {
   const { me } = useSession()
-  const { data, error, problem, reload } = useList()
+  const { data, error, problem, reload, put, behind } = useList()
   const { recipes, error: recipesError, reload: reloadRecipes } = useRecipes()
   const navigate = useNavigate()
   const back = useBack('/recipes')
@@ -39,7 +40,11 @@ function Details({ id }: { id: string }) {
   const focusList = useRef(false)
   const recipe = recipes?.find((one) => one.id === id)
   // Set when the recipe was saved but its photo was not; `photoUrl` is what it had then.
-  const unsent = location.state as { notice?: string; photoUrl?: string | null } | null
+  const [drafts] = useState(() => draftsFor(queueOwner(me!.user.id, me!.household!.id)))
+  const missed = useSyncExternalStore(drafts.subscribe, drafts.notices)[id]
+  const unsent = missed ?? location.state as { notice?: string; photoUrl?: string | null } | null
+
+  useEffect(() => () => drafts.read(id), [drafts, id])
 
   useEffect(() => () => store.seen(id), [store, id])
   // The button that was pressed turns itself off, so the focus goes to what it led to.
@@ -90,7 +95,9 @@ function Details({ id }: { id: string }) {
       // Where each was before. Without an answer they go without a section.
       (await api<{ additions: { name: string; sectionId: string | null }[] }>('GET', '/additions/all')
         .catch(() => ({ additions: [] }))).additions
-        .filter((one) => one.sectionId === null || data!.sections.some((section) => section.id === one.sectionId))))
+        .filter((one) => one.sectionId === null || data!.sections.some((section) => section.id === one.sectionId))),
+      // Shown at once, so that they cannot be added again from a list that does not have them.
+      put)
     if (!done) return
     setToBuy(new Set())
     await reload()
@@ -150,10 +157,13 @@ function Details({ id }: { id: string }) {
             {adding?.added != null && <>Added {adding.added} {adding.added === 1 ? 'item' : 'items'} to the list.</>}
           </p>
           {adding?.added != null && <Link ref={seeList} className="quiet quiet-link added-link" to="/">See the list</Link>}
-          {adding?.sent && adding.lost ? <Unconfirmed sending={busy} onRetry={press} /> : (
+          {adding?.sent && adding.lost ? (
+            <Unconfirmed sending={busy} failures={adding.failures} giveUp="Stop trying" onRetry={press}
+              onGiveUp={() => { store.giveUp(id); put([]); void reload() }} />
+          ) : (
             <>
               <ErrorText>{adding?.error || preparing.error}</ErrorText>
-              <Button disabled={busy || wanted.length === 0} onClick={press}>
+              <Button disabled={busy || behind || wanted.length === 0} onClick={press}>
                 {wanted.length || busy ? 'Add what’s missing to the list' : 'Nothing missing'}
               </Button>
             </>
@@ -184,8 +194,8 @@ function IngredientTile({ ingredient, items, toBuy, place, onToggle }: {
   onToggle(item: Item): void
 }) {
   const { name, amount } = ingredient
-  const item = matchItem(name, items)
-  const state = ingredientState(name, items, toBuy)
+  const item = matchItem(name, items, amount)
+  const state = ingredientState(name, items, toBuy, amount)
   const inside = (
     <>
       <span className="tile-picture"><ItemPicture item={{ name, photoUrl: item?.photoUrl ?? null }} /></span>

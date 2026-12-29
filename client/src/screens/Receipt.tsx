@@ -141,7 +141,8 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
           {/* The first time on its way, the buttons stay where they are. */}
           {sent?.lost ? (
             <div className="receipt-actions">
-              <Unconfirmed sending={sending} onRetry={() => void send()} />
+              <Unconfirmed sending={sending} failures={state.failures} onRetry={() => void send()}
+                onGiveUp={() => { scan.giveUp(); void reload() }} />
             </div>
           ) : (
             <>
