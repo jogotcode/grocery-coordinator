@@ -17,6 +17,8 @@ interface Snapshot {
   data: ListData | null
   loadError: string | null
   changeError: Problem | null
+  /** Something was added that the list shown was not asked after. */
+  behind: boolean
 }
 
 /** One item's taps that the server has not answered yet. */
@@ -36,7 +38,7 @@ const limit = (quantity: number) => Math.min(999, Math.max(0, quantity))
  * survives moving between them.
  */
 export function createStore(owner: string, onNoHousehold: () => void) {
-  let snapshot: Snapshot = { data: null, loadError: null, changeError: null }
+  let snapshot: Snapshot = { data: null, loadError: null, changeError: null, behind: false }
   const listeners = new Set<() => void>()
   const unanswered = new Map<string, Unanswered>()
   /** News marked seen here, which a list on its way may still carry. */
@@ -93,7 +95,11 @@ export function createStore(owner: string, onNoHousehold: () => void) {
         return ours ? { ...item, quantity: quantityOf(item.id) ?? item.quantity } : item
       })
       const news = data.news && dismissed.has(data.news.id) ? null : data.news
-      set({ data: { ...data, items, news }, loadError: null })
+      const next = { ...data, items, news }
+      // The same snapshot while nothing changed, so that nothing is drawn again.
+      if (snapshot.behind || snapshot.loadError !== null || JSON.stringify(next) !== JSON.stringify(snapshot.data)) {
+        set({ data: next, loadError: null, behind: false })
+      }
     } catch (err) {
       if (err instanceof ApiError && err.code === 'no_household') onNoHousehold()
       // Once the list is on screen, a failed check stays quiet and the next one tries again.
@@ -148,6 +154,18 @@ export function createStore(owner: string, onNoHousehold: () => void) {
     },
     /** An item went while it was being changed here. */
     removed,
+    /** Items the server has just answered with, shown before the next list. A null is one gone since. */
+    put(added: (Item | null)[]) {
+      reloadedAt = ++clock
+      if (!snapshot.data) return
+      const items = new Map(snapshot.data.items.map((one) => [one.id, one]))
+      for (const one of added) {
+        if (!one) continue
+        const ours = unanswered.has(one.id)
+        items.set(one.id, ours ? { ...one, quantity: quantityOf(one.id) ?? one.quantity } : one)
+      }
+      set({ data: { ...snapshot.data, items: [...items.values()] }, behind: true })
+    },
     /** After something else was changed on the server. */
     reload() {
       reloadedAt = ++clock
@@ -206,14 +224,17 @@ export function useList(): {
   reload(): Promise<void>
   removed(): void
   seen(shopId: string): void
+  put(added: (Item | null)[]): void
+  behind: boolean
 } {
   const store = useStore()
-  const { data, loadError, changeError } = useSyncExternalStore(store.subscribe, store.snapshot)
+  const { data, loadError, changeError, behind } = useSyncExternalStore(store.subscribe, store.snapshot)
   useEffect(() => store.watch(), [store])
   // A failed change has been seen once its screen is left.
   useEffect(() => store.dismiss, [store])
   return {
     data, error: loadError, problem: changeError,
     adjust: store.adjust, reload: store.reload, removed: store.removed, seen: store.seen,
+    put: store.put, behind,
   }
 }

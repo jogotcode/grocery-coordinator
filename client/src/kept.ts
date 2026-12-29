@@ -4,7 +4,8 @@
  */
 import { api, ApiError } from './api.js'
 
-export type Outcome<T> = { saved: T } | { refused: Error } | { unknown: true }
+/** `broken`: the server was heard, and failed. */
+export type Outcome<T> = { saved: T } | { refused: Error } | { unknown: true; broken: boolean }
 
 /** 4xx answers that say nothing about what was sent, or about an earlier try of it. */
 const NO_VERDICT = [401, 408, 429]
@@ -18,7 +19,7 @@ export async function sendLocked<T>(path: string, body: unknown): Promise<Outcom
     return { saved: await api<T>('POST', path, body) }
   } catch (err) {
     const refused = err instanceof ApiError && err.status >= 400 && err.status < 500 && !NO_VERDICT.includes(err.status)
-    return refused ? { refused: err } : { unknown: true }
+    return refused ? { refused: err } : { unknown: true, broken: err instanceof ApiError && err.status >= 500 }
   }
 }
 

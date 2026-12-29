@@ -3,7 +3,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import type { Db } from './db.js'
-import { AppError, hasNoNul, nameSchema, noHousehold, parse } from './errors.js'
+import { AppError, nameSchema, noHousehold, parse, storable } from './errors.js'
 import { getMe } from './households.js'
 
 declare module 'fastify' {
@@ -76,7 +76,7 @@ const signUpBody = z.object({
 }, 'Enter your name, email and password.')
 
 const signInBody = z.object({
-  email: email.refine(hasNoNul, 'Enter your email.'),
+  email: email.refine(storable, 'Enter your email.'),
   password: z.string('Enter your password.').max(200, passwordMessage),
 }, 'Enter your email and password.')
 

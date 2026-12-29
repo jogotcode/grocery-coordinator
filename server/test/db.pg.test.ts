@@ -98,6 +98,23 @@ describe.skipIf(!url)('the Postgres adapter', () => {
     await app.close()
   })
 
+  test('recipes sent at once stay within the limit, and one request makes one', async () => {
+    const app = await buildApp({ db, rateLimit: false })
+    const { token, household } = await founder(app)
+    await db.query(
+      `INSERT INTO recipes (household_id, request_id, name, ingredients, steps)
+       SELECT $1, gen_random_uuid(), 'R' || n, '[]', '[]' FROM generate_series(1, 195) n`,
+      [household.id])
+    const create = (requestId: string) => call(app, token, 'POST', '/api/recipes',
+      { requestId, name: 'Soup', ingredients: [{ name: 'Leeks', amount: '' }], steps: [] })
+    const twice = randomUUID()
+    const same = await Promise.all(Array.from({ length: 10 }, () => create(twice)))
+    expect(same.map((r) => r.statusCode).sort()).toEqual([...Array(9).fill(200), 201])
+    const many = await Promise.all(Array.from({ length: 20 }, () => create(randomUUID())))
+    expect(many.map((r) => r.statusCode).sort()).toEqual([...Array(4).fill(201), ...Array(16).fill(409)])
+    await app.close()
+  })
+
   test('a connection lost during a transaction fails it, and the pool keeps working', async () => {
     const lost = db.tx(async (tx) => {
       const [backend] = await tx.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')

@@ -59,6 +59,8 @@ export interface QueueState {
   /** While there is one, the group cannot be changed. */
   sent: Sent | null
   sending: boolean
+  /** How often the server has failed on what was sent. */
+  failures: number
   error: string
   /** A group just added, until the screen has seen to it. */
   done: Done | null
@@ -86,6 +88,7 @@ function createQueue(owner: string | null) {
     // What was on its way when the page went has had no answer.
     sent: saved?.sent ? { ...saved.sent, lost: true } : null,
     sending: false,
+    failures: 0,
     error: '',
     done: null,
   }
@@ -164,12 +167,18 @@ function createQueue(owner: string | null) {
         set({ sent })
       }
       const outcome = await sendLocked<{ items: (Item | null)[] }>('/items/batch', sent.body)
-      if ('refused' in outcome) return set({ sending: false, sent: null, error: outcome.refused.message })
-      if ('unknown' in outcome) return set({ sending: false, sent: { ...sent, lost: true } })
-      set({ entries: [], sent: null })
+      if ('refused' in outcome) return set({ sending: false, sent: null, failures: 0, error: outcome.refused.message })
+      if ('unknown' in outcome) {
+        return set({ sending: false, sent: { ...sent, lost: true }, failures: state.failures + Number(outcome.broken) })
+      }
+      set({ entries: [], sent: null, failures: 0 })
       const done = await photos(outcome.saved.items, sent.entries, added)
       // With no screen here and nothing amiss, there is nothing left to show.
       set({ sending: false, done: listeners.size || done.failed.length ? done : null })
+    },
+    /** Unlocks a group the server fails on. It may have been added, and is sent anew. */
+    giveUp() {
+      if (!state.sending) set({ sent: null, failures: 0, error: '' })
     },
     /** The group just added, once. */
     taken() {

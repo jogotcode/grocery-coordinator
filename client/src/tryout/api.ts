@@ -2,19 +2,21 @@
 import { isNoSection, NO_SECTION_TAKEN } from '../../../shared/noSection.js'
 import { cleanName } from '../../../shared/names.js'
 import {
-  ADDITIONS_LIMIT, BAD_CODE_MESSAGE, BAD_PHOTO_MESSAGE, ITEM_GONE_MESSAGE, ITEM_NAME, MAX_PHOTO_BYTES,
-  NOT_FOUND_MESSAGE, SECTION_NAME,
+  ADDITIONS_LIMIT, BAD_CODE_MESSAGE, BAD_PHOTO_MESSAGE, ITEM_GONE_MESSAGE, ITEM_NAME, MAX_PHOTO_BYTES, MAX_RECIPES,
+  NOT_FOUND_MESSAGE, RECIPE_CHANGED_MESSAGE, RECIPE_REMOVED_MESSAGE, RECIPES_FULL_MESSAGE, SECTION_NAME,
 } from '../../../shared/rules.js'
 import { PURCHASES_SHOWN, unitCents } from '../../../shared/shops.js'
 import type {
-  Addition, Item, ItemPurchases, ListData, Me, NewItem, Purchase, Section, Shop, ShopLine,
+  Addition, Item, ItemPurchases, ListData, Me, NewItem, Purchase, Recipe, Section, Shop, ShopLine,
 } from '../../../shared/types.js'
 import {
   remember, reset, result, transact,
   type StoredAddition, type StoredBatch, type StoredItem, type StoredPhoto, type StoredPurchase, type StoredReceiptName,
-  type StoredSection, type StoredShop,
+  type StoredRecipe, type StoredRecipePhoto, type StoredSection, type StoredShop,
 } from './db.js'
-import { ApiError, checkBatch, checkDelta, checkName, checkQuantity, checkShop, clampQuantity } from './rules.js'
+import {
+  ApiError, checkBatch, checkContent, checkDelta, checkName, checkQuantity, checkRequestId, checkShop, clampQuantity,
+} from './rules.js'
 
 export { ApiError }
 
@@ -246,6 +248,66 @@ async function forget(tx: IDBTransaction, itemId: number) {
   }
 }
 
+const removed = () => new ApiError(RECIPE_REMOVED_MESSAGE, 'removed', 404)
+
+async function toRecipe(tx: IDBTransaction, row: StoredRecipe): Promise<Recipe> {
+  const photo: StoredRecipePhoto | undefined = await result(tx.objectStore('recipePhotos').get(row.id!))
+  const { id, name, ingredients, steps, version } = row
+  return { id: String(id), name, photoUrl: photo?.url ?? null, ingredients, steps, version }
+}
+
+async function storedRecipe(tx: IDBTransaction, id: string): Promise<StoredRecipe | undefined> {
+  return /^\d+$/.test(id) ? result(tx.objectStore('recipes').get(Number(id))) : undefined
+}
+
+async function findRecipe(tx: IDBTransaction, id: string): Promise<StoredRecipe> {
+  const row = await storedRecipe(tx, id)
+  if (!row || row.removed) throw notFound()
+  return row
+}
+
+async function listRecipes(tx: IDBTransaction): Promise<{ recipes: Recipe[] }> {
+  const rows: StoredRecipe[] = await result(tx.objectStore('recipes').getAll())
+  const recipes: Recipe[] = []
+  for (const row of rows) if (!row.removed) recipes.push(await toRecipe(tx, row))
+  return { recipes: recipes.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())) }
+}
+
+/** As the server's `POST /recipes`. */
+async function createRecipe(tx: IDBTransaction, body: Body): Promise<Recipe> {
+  const requestId = checkRequestId(body.requestId)
+  const content = checkContent(body)
+  const recipes = tx.objectStore('recipes')
+  const rows: StoredRecipe[] = await result(recipes.getAll())
+  const before = rows.find((one) => one.requestId === requestId)
+  if (before) {
+    if (before.removed) throw removed()
+    return toRecipe(tx, before)
+  }
+  if (rows.filter((one) => !one.removed).length >= MAX_RECIPES) {
+    throw new ApiError(RECIPES_FULL_MESSAGE, 'recipes_full', 409)
+  }
+  const row: StoredRecipe = { requestId, ...content, version: 1, removed: false }
+  row.id = Number(await result(recipes.add(row)))
+  return toRecipe(tx, row)
+}
+
+/** As the server's `PUT /recipes/:id`. */
+async function changeRecipe(tx: IDBTransaction, id: string, body: Body): Promise<Recipe> {
+  const content = checkContent(body)
+  const row = await storedRecipe(tx, id)
+  if (!row || row.removed) throw removed()
+  if (row.version !== body.version) {
+    const saved = row.version === (body.version as number) + 1 && JSON.stringify(content) ===
+      JSON.stringify({ name: row.name, ingredients: row.ingredients, steps: row.steps })
+    if (!saved) throw new ApiError(RECIPE_CHANGED_MESSAGE, 'changed', 409)
+    return toRecipe(tx, row)
+  }
+  const next: StoredRecipe = { ...row, ...content, version: row.version + 1 }
+  await result(tx.objectStore('recipes').put(next))
+  return toRecipe(tx, next)
+}
+
 /** The photo as a `data:` address, which an <img> can show and which stays good after a reload. */
 function readPhoto(photo: unknown): Promise<string> {
   if (!(photo instanceof Blob) || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.type)) {
@@ -279,7 +341,7 @@ async function answer(method: string, path: string, body: unknown): Promise<unkn
   const sent = (body ?? {}) as Body
 
   // Read before the transaction, which would close while the file is being read.
-  const url = route === 'PUT /items/:id/photo' ? await readPhoto(body) : ''
+  const url = route === 'PUT /items/:id/photo' || route === 'PUT /recipes/:id/photo' ? await readPhoto(body) : ''
 
   return transact(async (tx) => {
     const items = tx.objectStore('items')
@@ -321,6 +383,32 @@ async function answer(method: string, path: string, body: unknown): Promise<unkn
         return addBatch(tx, body)
       case 'GET /additions':
         return additions(tx)
+      // The one address of this shape that is read: every name, with where it was.
+      case 'GET /additions/:id': {
+        if (id !== 'all') throw notFound()
+        const rows: StoredAddition[] = await result(tx.objectStore('additions').getAll())
+        return { additions: rows.map(({ name, sectionId }) => ({ name, sectionId })) }
+      }
+      case 'GET /recipes':
+        return listRecipes(tx)
+      case 'POST /recipes':
+        return createRecipe(tx, sent)
+      case 'PUT /recipes/:id':
+        return changeRecipe(tx, id!, sent)
+      case 'DELETE /recipes/:id': {
+        const row = await findRecipe(tx, id!)
+        await result(tx.objectStore('recipes')
+          .put({ ...row, name: '', ingredients: [], steps: [], removed: true } satisfies StoredRecipe))
+        tx.objectStore('recipePhotos').delete(row.id!)
+        return undefined
+      }
+      case 'PUT /recipes/:id/photo': {
+        const row = await findRecipe(tx, id!)
+        const photos = tx.objectStore('recipePhotos')
+        const old: StoredRecipePhoto | undefined = await result(photos.get(row.id!))
+        await result(photos.put({ recipeId: row.id!, version: (old?.version ?? 0) + 1, url } satisfies StoredRecipePhoto))
+        return toRecipe(tx, row)
+      }
       case 'PATCH /items/:id': {
         const name = sent.name === undefined ? undefined : checkName(sent.name, ITEM_NAME.label, ITEM_NAME.max)
         const sectionId = sent.sectionId === undefined ? undefined : await checkSection(tx, sent.sectionId)

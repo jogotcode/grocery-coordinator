@@ -1,5 +1,6 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
+import { badText } from '../shared/names.js'
 import { nameMessage, NOT_FOUND_MESSAGE } from '../shared/rules.js'
 
 export class AppError extends Error {
@@ -41,12 +42,12 @@ export function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   throw new AppError(400, 'invalid', result.error.issues[0]?.message ?? 'Check what you entered.')
 }
 
-/** Postgres text cannot hold a NUL character. */
-export const hasNoNul = (value: string) => !value.includes('\u0000')
+/** Postgres text cannot hold a NUL character, nor half a character. */
+export const storable = (value: string) => !badText(value)
 
 export function nameSchema(label: string, max: number) {
   const message = nameMessage(label, max)
-  return z.string(message).trim().min(1, message).max(max, message).refine(hasNoNul, message)
+  return z.string(message).trim().min(1, message).max(max, message).refine(storable, message)
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

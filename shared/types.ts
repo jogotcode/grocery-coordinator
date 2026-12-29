@@ -26,3 +26,6 @@ export interface ShopNews { id: string; byName: string; got: number; needed: num
 export interface NewItem { name: string; quantity: number; sectionId: string | null }
 /** Something added before, for adding again. */
 export interface Addition { name: string; sectionId: string | null; photoUrl: string | null }
+
+export interface Ingredient { name: string; amount: string }
+export interface Recipe { id: string; name: string; photoUrl: string | null; ingredients: Ingredient[]; steps: string[]; version: number }

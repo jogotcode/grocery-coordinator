@@ -220,3 +220,28 @@ test('each person in a household has their own list, and signing out forgets it'
   expect(listFor(null, nothing)).toBeNull()
   expect(listFor('b:home', nothing)).not.toBe(b)
 })
+
+test('a list with nothing new leaves what is shown as it was', async () => {
+  const { store } = await opened()
+  const before = store.snapshot()
+  await store.load()
+  expect(store.snapshot()).toBe(before)
+})
+
+test('added items are shown at once, and the list counts as behind until a newer one comes', async () => {
+  const { store, shown } = await opened()
+  let late = (_: never) => {}
+  vi.mocked(api).mockImplementationOnce(() => new Promise((resolve) => { late = resolve }) as Promise<never>)
+  const old = store.load()
+  listFails = true
+  store.put([item('milk', 3), null, item('flour', 2)])
+  expect([shown('milk'), shown('flour'), shown('eggs')]).toEqual([3, 2, 5])
+  late({ sections: [], items: structuredClone(held) } as never)
+  await old
+  await store.reload()
+  expect([shown('milk'), shown('flour'), store.snapshot().behind]).toEqual([3, 2, true])
+  listFails = false
+  held = [item('milk', 3), item('eggs', 5), item('flour', 2)]
+  await store.load()
+  expect(store.snapshot().behind).toBe(false)
+})

@@ -22,8 +22,11 @@ function parseJson(text: string) {
   }
 }
 
-/** A request to the API with the session cookie. `path` comes without `/api`. */
-export async function api<T>(method: string, path: string, body?: unknown | Blob): Promise<T> {
+/**
+ * A request to the API with the session cookie. `path` comes without `/api`. With `cache`, which
+ * keeps the tag of the answer, the answer is undefined while the server has nothing else to say.
+ */
+export async function api<T>(method: string, path: string, body?: unknown | Blob, cache?: { etag?: string }): Promise<T> {
   const init: RequestInit = {
     method,
     signal: AbortSignal.timeout(body instanceof Blob ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS),
@@ -35,6 +38,7 @@ export async function api<T>(method: string, path: string, body?: unknown | Blob
     init.headers = { 'content-type': 'application/json' }
     init.body = JSON.stringify(body)
   }
+  if (cache?.etag) init.headers = { ...init.headers, 'if-none-match': cache.etag }
 
   let res: Response
   let text: string
@@ -45,10 +49,13 @@ export async function api<T>(method: string, path: string, body?: unknown | Blob
   } catch {
     throw new ApiError('Could not reach the server. Check your connection and try again.', 'network', 0)
   }
-  if (res.status === 204) return undefined as T
+  if (res.status === 204 || (res.status === 304 && cache)) return undefined as T
 
   const data = parseJson(text)
-  if (res.ok && data !== null) return data as T
+  if (res.ok && data !== null) {
+    if (cache) cache.etag = res.headers.get('etag') ?? undefined
+    return data as T
+  }
   if (res.status === 401) signedOut()
   throw new ApiError(
     data?.error?.message ?? 'Something went wrong. Please try again.',

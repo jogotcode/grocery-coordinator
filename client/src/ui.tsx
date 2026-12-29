@@ -74,10 +74,10 @@ export function useAction() {
 }
 
 /** Back to the screen before this one, or to the items when this was the first one opened here. */
-export function useBack() {
+export function useBack(fallback = '/') {
   const navigate = useNavigate()
   // The router numbers its history entries; the location's own key does not survive a replace.
-  return () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/', { replace: true }))
+  return () => (window.history.state?.idx > 0 ? navigate(-1) : navigate(fallback, { replace: true }))
 }
 
 /**
@@ -85,7 +85,7 @@ export function useBack() {
  * `problem` stays in view above the tabs, however far the list is scrolled.
  */
 export function Shell({ active, focused = false, tiles = false, problem, children }: {
-  active: 'items' | 'scan' | 'members'
+  active: 'items' | 'scan' | 'recipes' | 'members'
   focused?: boolean
   /** A screen of item tiles, which takes narrower margins on a phone. */
   tiles?: boolean
@@ -106,6 +106,7 @@ export function Shell({ active, focused = false, tiles = false, problem, childre
         <div className="shell-title">{me?.household?.name}</div>
         {tab('items', '/', 'Items')}
         {tab('scan', '/scan', 'Scan')}
+        {tab('recipes', '/recipes', 'Recipes')}
         {tab('members', '/members', 'Members')}
       </nav>
       <main>

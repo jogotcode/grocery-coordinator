@@ -434,6 +434,66 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .line-form .error { margin: 0; }
 .field select { width: 100%; height: 48px; padding: 0 10px; border: 1px solid #D9DCE0; border-radius: 4px; background: #FFFFFF; color: #000000; font: 16px Figtree, system-ui, sans-serif; }
 
+/* Recipes: square pictures of one size, two to a row on a phone and as many as fit on a computer */
+.cards {
+  --card: 168px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, min(var(--card), calc((100% - 14px) / 2)));
+  justify-content: center;
+  gap: 24px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cards li { min-width: 0; }
+.card-link { display: flex; flex-direction: column; gap: 10px; border-radius: 4px; text-decoration: none; overflow-wrap: anywhere; }
+.card-link:hover { color: #000000; }
+.card-picture, .recipe-picture { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; overflow: hidden; border-radius: 4px; }
+.card-picture { background: #F0F1F3; }
+.card-picture > img, .recipe-picture > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pair { display: flex; align-items: center; justify-content: center; gap: 4%; width: 100%; }
+.pair > span { position: relative; display: flex; align-items: center; justify-content: center; width: 45%; aspect-ratio: 1; }
+.pair svg { width: 100%; height: auto; }
+.pair img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
+.card-name, .card-note { display: block; }
+.card-name { font: 400 18px/1.2 'Tenor Sans', 'Gill Sans', sans-serif; }
+.card-note { margin-top: 4px; color: #5A5F66; font-size: 13px; }
+.empty-text { max-width: 280px; text-align: center; }
+
+/* Writing a recipe */
+.add .add-picture .pair { height: 100%; }
+.ingredient-fields { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 8px; }
+.add .add-group .add-another { margin-top: 12px; }
+.add .add-group .ingredients { margin-top: 20px; }
+.instructions { margin-top: 24px; }
+.instructions p { color: #5A5F66; font-size: 14px; }
+.discard { display: block; margin: 8px auto 0; }
+
+/* One recipe */
+.recipe { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; }
+.recipe-top { position: relative; display: flex; flex-direction: column; margin: -24px -12px 22px; padding: 24px 20px 18px; background: #F0F1F3; }
+.recipe-top .back { position: absolute; top: 16px; left: 6px; margin: 0; }
+/* A square, smaller than an item's, so that the ingredients are in view. */
+.recipe-picture { flex: none; align-self: center; width: min(200px, calc(100% - 88px)); }
+.recipe .heading { margin-bottom: 18px; }
+.recipe h2 { margin-bottom: 10px; }
+.recipe section { margin-bottom: 22px; }
+.recipe .error { margin-bottom: 16px; }
+.ingredients button.tile-link, .ingredients .tile-link { width: 100%; gap: 0; padding: 0; border: 0; background: transparent; color: #000000; text-align: left; }
+/* A short name keeps its amount beside it, also on a narrow tile; a long one gives it the next line. */
+.ingredients .tile-name { flex: 1 1 auto; }
+/* Keeps an amount apart from the next tile's name, where tiles are narrow. */
+.ingredients .tile-caption { padding-inline-end: 8px; }
+.tile-amount { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.steps { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 24px; overflow-wrap: anywhere; }
+.steps li { padding-left: 2px; }
+.recipe-actions { margin-bottom: 18px; }
+.recipe-actions .button { min-width: 0; }
+.added:not(:empty) { font-weight: 500; text-align: center; }
+.added-link { margin-bottom: 4px; }
+.give-up { margin: 12px 0; }
+.recipe .add-send .error { margin: 0 0 12px; }
+
 @media (max-width: 799px) {
   .shell-tiles main { padding-inline: 12px; }
   .shell-focused nav { display: none; }
@@ -444,6 +504,7 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 @media (max-width: 359px) {
   :root { --gap: 4px; --inset: 16px; }
   .shell-tiles main { padding-inline: 8px; }
+  .recipe-top { margin-inline: -8px; }
   .shop-head { margin-inline: -8px; }
   .box { padding: 6px; }
 }
@@ -483,6 +544,8 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
   .sections, .grid-free { justify-content: start; }
   .item-top { margin: 0; }
   .shop-head { margin: 0; border-radius: 4px; }
+  .recipe-top { margin: 0 0 22px; border-radius: 4px; }
+  .cards { justify-content: start; gap: 28px 16px; }
 
   .members { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px; }
   .invite, .account { max-width: 420px; }

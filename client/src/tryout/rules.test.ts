@@ -84,3 +84,10 @@ describe('the try-out\'s "finish shop" request', () => {
     expect(() => checkShop(null)).toThrow('Check the receipt and try again.')
   })
 })
+
+describe('the try-out\'s names', () => {
+  it('refuse half a character, as the server does', () => {
+    expect(() => checkName('x\ud83c', 'The item name', 80)).toThrow('The item name must be 1 to 80 characters.')
+    expect(checkName('x\ud83c\udf45', 'The item name', 80)).toBe('x\ud83c\udf45')
+  })
+})

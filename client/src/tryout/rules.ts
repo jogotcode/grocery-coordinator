@@ -4,6 +4,8 @@ import {
   RECEIPT_TEXT_MESSAGE, REQUEST_ID_MESSAGE, SHOP_DATE_MESSAGE, SHOP_LINES_MESSAGE, STORE_NAME,
 } from '../../../shared/rules.js'
 import { cleanReceiptText } from '../../../shared/receipt.js'
+import { badText } from '../../../shared/names.js'
+import { checkRecipe, type RecipeContent } from '../../../shared/recipes.js'
 import { shopDateProblem } from '../../../shared/shops.js'
 import type { NewItem } from '../../../shared/types.js'
 
@@ -17,7 +19,7 @@ const invalid = (message: string) => new ApiError(message, 'invalid', 400)
 
 export function checkName(value: unknown, label: string, max: number): string {
   const name = typeof value === 'string' ? value.trim() : ''
-  if (!name || name.length > max || name.includes('\u0000')) throw invalid(nameMessage(label, max))
+  if (!name || name.length > max || badText(name)) throw invalid(nameMessage(label, max))
   return name
 }
 
@@ -50,6 +52,18 @@ export function checkBatch(body: unknown): { requestId: string; items: NewItem[]
       return { name, quantity, sectionId: item.sectionId! }
     }),
   }
+}
+
+/** A recipe's name, ingredients and steps, checked as the server checks them. */
+export function checkContent(body: unknown): RecipeContent {
+  const checked = checkRecipe(body)
+  if ('problem' in checked) throw invalid(checked.problem)
+  return checked.recipe
+}
+
+export function checkRequestId(value: unknown): string {
+  if (typeof value !== 'string' || !UUID.test(value)) throw invalid(REQUEST_ID_MESSAGE)
+  return value
 }
 
 export const clampQuantity = (quantity: number) => Math.min(MAX_QUANTITY, Math.max(0, quantity))

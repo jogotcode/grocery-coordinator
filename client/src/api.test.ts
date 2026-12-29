@@ -35,3 +35,17 @@ test('answers without a body, and errors that are not JSON', async () => {
   vi.stubGlobal('fetch', async () => new Response('<p>Bad gateway</p>', { status: 502 }))
   await expect(api('GET', '/x')).rejects.toMatchObject({ code: 'server_error', status: 502 })
 })
+
+test('a check can say what it has, and hears when there is nothing new', async () => {
+  const sent: (string | null)[] = []
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    sent.push(new Headers(init.headers).get('if-none-match'))
+    return sent.length === 1
+      ? new Response('{"a":1}', { headers: { etag: '"x"' } })
+      : new Response(null, { status: 304 })
+  })
+  const cache: { etag?: string } = {}
+  await expect(api('GET', '/x', undefined, cache)).resolves.toEqual({ a: 1 })
+  await expect(api('GET', '/x', undefined, cache)).resolves.toBeUndefined()
+  expect(sent).toEqual([null, '"x"'])
+})
