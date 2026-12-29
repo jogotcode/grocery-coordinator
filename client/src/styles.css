@@ -1,0 +1,382 @@
+/* Colors: #FFFFFF background, #F0F1F3 tiles, #000000 text and buttons,
+   #49586B numbers, #5A5F66 secondary text, #D9DCE0 lines.
+   Section outlines have their own six, in outlines.ts. */
+
+/* A tile is the same size on a phone and a computer; a box holds three, with its padding and outline. */
+:root { --tile: 108px; --gap: 8px; --inset: 24px; --box: calc(3 * var(--tile) + 2 * var(--gap) + var(--inset)); }
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #FFFFFF;
+  color: #000000;
+  font-family: Figtree, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+h1, h2, p { margin: 0; }
+h2 { font: 400 20px/1.2 'Tenor Sans', 'Gill Sans', sans-serif; }
+a { color: #000000; }
+a:hover { color: #49586B; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+/* No waiting for a second tap, so fast taps on plus do not zoom. */
+button, a { touch-action: manipulation; }
+button:disabled { cursor: default; opacity: 0.5; }
+:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+
+.heading { font: 400 30px/1.2 'Tenor Sans', 'Gill Sans', sans-serif; overflow-wrap: anywhere; }
+.lead { margin: 8px 0 24px; color: #5A5F66; overflow-wrap: anywhere; }
+.lead-wide { margin-bottom: 28px; }
+.error { margin: 0; color: #000000; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Buttons */
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 50px;
+  flex: none;
+  padding: 0 16px;
+  border: 1px solid #000000;
+  border-radius: 25px;
+  font-weight: 600;
+  text-decoration: none;
+}
+a.button-primary, a.button-primary:hover, a.icon-filled, a.icon-filled:hover { color: #FFFFFF; }
+.button-primary, .button-primary:hover { background: #000000; color: #FFFFFF; }
+.button-outline { background: transparent; color: #000000; }
+.button-light { border-color: #FFFFFF; background: #FFFFFF; color: #000000; }
+
+.icon-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 1px solid;
+  border-radius: 22px;
+}
+.icon-back { border: 0; background: transparent; color: #000000; }
+.icon-lined { border-color: #D9DCE0; background: transparent; color: #000000; }
+.icon-filled { border-color: #000000; background: #000000; color: #FFFFFF; }
+.icon-on-dark { border-color: #FFFFFF; background: transparent; color: #FFFFFF; }
+
+[aria-disabled='true'] { cursor: default; opacity: 0.5; }
+
+.quiet { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: #5A5F66; font-size: 14px; }
+.quiet-link { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+a.quiet:hover { color: #000000; }
+
+/* Fields */
+.fields { display: flex; flex-direction: column; gap: 16px; }
+.fields-spaced { margin-top: 24px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 14px; font-weight: 500; }
+.field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid #D9DCE0;
+  border-radius: 4px;
+  background: transparent;
+  color: #000000;
+  font-size: 16px; /* iOS zooms in on anything smaller */
+}
+.field input::placeholder { color: #5A5F66; }
+
+/* Screens before the household */
+.screen {
+  display: flex;
+  flex-direction: column;
+  max-width: 390px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 24px 20px 0;
+}
+.screen > form:only-child { display: flex; flex: 1; flex-direction: column; }
+.actions { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding: 24px 0; }
+.avocados { flex: none; align-self: center; height: 150px; margin: 36px 0 32px; }
+.avocados svg { display: block; width: auto; height: 100%; }
+.back { align-self: flex-start; margin: -8px 0 4px -14px; }
+.card { display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: 4px; }
+.card-tile { background: #F0F1F3; }
+.card-lined { margin: 20px 0 24px; border: 1px solid #D9DCE0; }
+.screen-foot { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: auto; padding-bottom: 16px; }
+
+/* Shell: tabs under 800px, side menu from 800px */
+.shell { display: flex; flex-direction: column; min-height: 100dvh; }
+.shell main { flex: 1; min-width: 0; padding: 24px 20px; }
+.shell nav {
+  position: sticky;
+  z-index: 1; /* over the tiles, which come later in the page */
+  bottom: 0;
+  order: 1;
+  display: flex;
+  border-top: 1px solid #D9DCE0;
+  background: #FFFFFF;
+}
+.shell nav a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  color: #5A5F66;
+  font-size: 14px;
+  text-decoration: none;
+}
+.shell nav a[aria-current] { color: #000000; font-weight: 600; }
+.shell-title { display: none; }
+/* Just above the tabs while the page scrolls under it. */
+.problem {
+  position: sticky;
+  bottom: 69px;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #000000;
+  border-radius: 4px;
+  background: #FFFFFF;
+}
+/* The room the message and the tabs take, for scrolling the open tile clear of them. */
+.tile-open { scroll-margin-bottom: 150px; }
+
+/* Members */
+.count { margin: 6px 0 22px; color: #5A5F66; }
+.members {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.members li { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
+.initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 112px;
+  border-radius: 4px;
+  background: #F0F1F3;
+  font: 400 40px 'Tenor Sans', 'Gill Sans', sans-serif;
+}
+.member-name { font-weight: 500; }
+.member-note { margin-top: 2px; color: #5A5F66; font-size: 13px; }
+.invite { margin-top: 24px; padding: 22px 20px 20px; border-radius: 4px; background: #000000; color: #FFFFFF; }
+.invite h2 { font: 400 14px/1.35 Figtree, system-ui, sans-serif; }
+.invite-code { margin: 10px 0 18px; font: 400 40px/1 'Tenor Sans', 'Gill Sans', sans-serif; letter-spacing: 3px; }
+.invite-actions { display: flex; gap: 10px; }
+.invite .button { flex: 1; height: 46px; border-color: #FFFFFF; border-radius: 23px; font-size: 14px; }
+.invite .button-outline { color: #FFFFFF; }
+.invite :focus-visible { outline-color: #FFFFFF; }
+.account { display: flex; justify-content: space-between; margin: 12px -8px 0; }
+.shell main > .error { margin-top: 12px; }
+
+dialog {
+  width: min(350px, calc(100vw - 40px));
+  padding: 20px;
+  border: 1px solid #D9DCE0;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: #000000;
+}
+dialog::backdrop { background: #000000; opacity: 0.4; }
+dialog h2, dialog p { overflow-wrap: anywhere; }
+dialog p { margin: 12px 0 20px; }
+dialog .picker { margin: 16px 0 20px; }
+dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dialog-actions { display: flex; flex-direction: column; gap: 10px; }
+
+/* Item grids: a box is three tiles wide */
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.title-row .heading { min-width: 0; }
+.title-row-section { margin-bottom: 6px; }
+.title-button { width: auto; height: 48px; padding: 0 28px; }
+.computer-only { display: none; }
+/* Side by side as there is room, and never more than four, for the outline colors. */
+.sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(0, var(--box)));
+  justify-content: center;
+  align-items: start;
+  gap: 16px;
+  max-width: calc(4 * var(--box) + 3 * 16px);
+}
+.sections section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.box { padding: 10px; border: 2px solid var(--outline); border-radius: 12px; }
+/* A 44px target that takes only the heading's line in the layout. */
+.section-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  max-width: 100%;
+  min-height: 44px;
+  margin: -10px 0;
+  padding: 10px 0; /* taken back by the margin, also when the name takes two lines */
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin: 0; padding: 0; list-style: none; }
+/* As many to a row as fit, and at least three. */
+.grid-free { grid-template-columns: repeat(auto-fill, min(var(--tile), calc((100% - 2 * var(--gap)) / 3))); justify-content: center; }
+/* Room inside the scrolling edge for the focus outline, which would be cut off. */
+.grid-paged {
+  margin: -4px;
+  padding: 4px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 4px;
+  scrollbar-width: none;
+}
+.grid-paged::-webkit-scrollbar { display: none; }
+.pages { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.dots { display: flex; gap: 8px; }
+.dot { width: 6px; height: 6px; border-radius: 3px; background: #D9DCE0; }
+.dot-current { background: #000000; }
+/* A finger swipes; these are for a mouse, and for wide screens. */
+.page-button { display: none; border: 1px solid #D9DCE0; }
+@media (min-width: 800px), (hover: hover) and (pointer: fine) {
+  .page-button { display: flex; }
+}
+.tile { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.tile-link { display: flex; flex-direction: column; gap: 8px; border-radius: 4px; text-decoration: none; }
+.tile-link:hover { color: #000000; }
+.tile-picture, .tile-add { display: flex; align-items: center; justify-content: center; border-radius: 4px; background: #F0F1F3; }
+.tile-picture { position: relative; aspect-ratio: 1; min-height: 0; overflow: hidden; }
+.tile-picture svg { width: 82%; height: auto; }
+.tile-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Exactly the room of a picture and its caption, for what fills a tile in one piece. */
+.tile-shape { display: block; }
+.tile-shape::before { content: ''; display: block; padding-bottom: calc(100% + 29px); }
+.letter { font: 400 40px/1 'Tenor Sans', 'Gill Sans', sans-serif; color: #000000; }
+.tile-caption { display: flex; align-items: baseline; gap: 4px; height: 21px; }
+.tile-name { flex: 1; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.tile-number-space, .tile-number { font: 400 20px/1 'Tenor Sans', 'Gill Sans', sans-serif; }
+.tile-number-space { visibility: hidden; }
+.tile-number {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #49586B;
+}
+.tile-add { position: absolute; inset: 0; flex-direction: column; gap: 8px; padding: 8px; overflow: hidden; font-size: 13px; font-weight: 500; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.tile-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 8px 0 4px; }
+.tile-open { border-radius: 4px; background: #000000; color: #FFFFFF; }
+.tile-open-name { max-width: 100%; padding: 0 4px; overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.tile-open-number { font: 400 32px/1 'Tenor Sans', 'Gill Sans', sans-serif; }
+.tile-open-buttons { display: flex; justify-content: center; column-gap: clamp(0px, calc((100% - 88px) / 3), 6px); width: 100%; }
+.tile-open :focus-visible { outline-color: #FFFFFF; }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 64px 0; }
+.empty .button { width: auto; padding: 0 28px; }
+
+/* Item and add screens */
+.stepper { display: flex; align-items: center; gap: 16px; }
+.stepper-number { min-width: 1.2em; font: 400 32px/1 'Tenor Sans', 'Gill Sans', sans-serif; color: #49586B; text-align: center; }
+.shell-focused main { display: flex; flex-direction: column; }
+/* The design leaves 20px under the buttons, not the usual 24. */
+.item { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; margin-bottom: -4px; }
+.item-top { display: flex; flex-direction: column; margin-top: -12px; }
+.item-back { align-self: flex-start; margin-left: -12px; }
+.item-picture, .add-preview { position: relative; display: flex; flex: none; align-self: center; align-items: center; justify-content: center; aspect-ratio: 1; overflow: hidden; border-radius: 4px; background: #F0F1F3; }
+.item-picture { width: min(240px, 100%); }
+.add-preview { width: min(144px, 100%); }
+.item-picture svg, .add-preview svg { width: 82%; height: auto; }
+.item-picture img, .add-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.item-picture .letter, .add-preview .letter { font-size: 80px; }
+.photo-button { align-self: center; min-width: 44px; }
+.item-row { display: flex; align-items: center; gap: 12px; margin: 22px 0 20px; }
+.item-title { flex: 1; min-width: 0; }
+.item-section { margin-top: 4px; color: #5A5F66; overflow-wrap: anywhere; }
+.item-actions { display: flex; gap: 12px; margin-top: auto; padding-top: 14px; }
+.item-actions .button { flex: 1; height: 46px; padding: 0 8px; border-color: #D9DCE0; border-radius: 23px; font-size: 14px; font-weight: 500; }
+.add { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; }
+.add-picture { display: flex; flex: none; flex-direction: column; align-items: center; margin: 16px 0 4px; }
+.how-many { display: flex; align-items: center; justify-content: space-between; margin: 22px 0; font-weight: 500; }
+.how-many .stepper { gap: 20px; }
+.picker { min-width: 0; margin: 0; padding: 0; border: 0; }
+.picker legend { margin-bottom: 10px; padding: 0; font-weight: 500; }
+.picker .field { margin-top: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-width: 44px; max-width: 100%; min-height: 44px; padding: 0 16px; border: 1px solid #D9DCE0; border-radius: 22px; background: transparent; color: #000000; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.chip[aria-pressed='true'] { border-color: #000000; background: #000000; color: #FFFFFF; }
+.add-fields { padding-bottom: 16px; }
+.add-another { gap: 8px; margin-top: 20px; }
+.add .error { margin-top: 16px; }
+.add-group { margin-top: 24px; }
+.add-group h2 { margin-bottom: 12px; }
+/* No box here, but the tiles are the size they are inside one. */
+.add-group .grid { grid-template-columns: repeat(auto-fill, min(var(--tile), calc((100% - var(--inset) - 2 * var(--gap)) / 3))); justify-content: start; }
+.add-group button.tile-link { width: 100%; padding: 0; border: 0; background: transparent; color: #000000; text-align: left; }
+/* Stays in reach while the groups above it scroll. */
+.add-send { position: sticky; z-index: 1; bottom: 0; margin: auto 0 -24px; padding: 12px 0 16px; border-top: 1px solid #D9DCE0; background: #FFFFFF; }
+.add-send .error { margin: 0 0 12px; }
+.add :is(input, button) { scroll-margin-bottom: 100px; }
+
+@media (max-width: 799px) {
+  .shell-tiles main { padding-inline: 12px; }
+  .shell-focused nav { display: none; }
+  .shell-focused .problem { bottom: 12px; }
+}
+
+@media (max-width: 359px) {
+  :root { --gap: 4px; --inset: 16px; }
+  .shell-tiles main { padding-inline: 8px; }
+  .box { padding: 6px; }
+}
+
+@media (min-width: 800px) {
+  .screen { justify-content: center; padding-top: 0; }
+  .screen > form:only-child { justify-content: center; }
+  .actions { margin-top: 8px; }
+
+  .shell { flex-direction: row; }
+  .shell nav {
+    position: static;
+    order: 0;
+    flex: 0 0 200px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 32px 20px;
+    border: 0;
+    background: #F0F1F3;
+  }
+  .shell-title {
+    display: block;
+    padding: 0 20px 24px;
+    font: 400 24px/1.35 'Tenor Sans', 'Gill Sans', sans-serif;
+    overflow-wrap: anywhere;
+  }
+  .shell nav a { flex: none; justify-content: flex-start; height: 48px; padding: 0 20px; border-radius: 4px; color: #000000; font-size: 15px; }
+  .shell nav a[aria-current] { background: #000000; color: #FFFFFF; }
+  .shell main { padding: 32px 40px; }
+  .problem { bottom: 24px; width: fit-content; }
+  .tile-open { scroll-margin-bottom: 80px; }
+
+  .phone-only { display: none; }
+  .computer-only { display: flex; }
+  .title-row { margin-bottom: 24px; }
+  .title-row-section { justify-content: flex-start; margin-bottom: 6px; }
+  .sections, .grid-free { justify-content: start; }
+  .item-top { margin: 0; }
+
+  .members { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px; }
+  .invite, .account { max-width: 420px; }
+  .account { max-width: 436px; }
+}

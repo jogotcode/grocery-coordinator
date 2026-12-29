@@ -1,0 +1,55 @@
+import type { ReactNode } from 'react'
+import { Navigate, Route, Routes } from 'react-router'
+import { pendingInvitePath } from './invite.js'
+import { sessionWasLost, useSession } from './session.js'
+import { AddItem } from './screens/AddItem.js'
+import { Item } from './screens/Item.js'
+import { Items } from './screens/Items.js'
+import { Join } from './screens/Join.js'
+import { Members } from './screens/Members.js'
+import { Section } from './screens/Section.js'
+import { SignIn } from './screens/SignIn.js'
+import { SignUp } from './screens/SignUp.js'
+import { StartOrJoin } from './screens/StartOrJoin.js'
+
+/**
+ * An invite that is still waiting comes first. A component, so that the invite is read when the
+ * route is shown: `App` does not render again on navigation.
+ */
+function InviteFirst({ children }: { children: ReactNode }) {
+  const invite = pendingInvitePath()
+  return invite ? <Navigate to={invite} replace /> : children
+}
+
+export function App() {
+  const { me, loading } = useSession()
+  if (loading) return null
+
+  const door = <Navigate to={sessionWasLost() ? '/signin' : '/signup'} replace />
+  // Signing up or in ends here too.
+  const guest = (screen: ReactNode) => (me ? <InviteFirst><Navigate to="/" replace /></InviteFirst> : screen)
+  const member = (screen: ReactNode) => {
+    if (!me) return door
+    return me.household ? screen : <Navigate to="/household" replace />
+  }
+  // Also where leaving a household ends up.
+  const newcomer = (screen: ReactNode) => {
+    if (!me) return door
+    return me.household ? <Navigate to="/" replace /> : <InviteFirst>{screen}</InviteFirst>
+  }
+
+  return (
+    <Routes>
+      <Route path="/signup" element={guest(<SignUp />)} />
+      <Route path="/signin" element={guest(<SignIn />)} />
+      <Route path="/household" element={newcomer(<StartOrJoin />)} />
+      <Route path="/join/:code" element={<Join />} />
+      <Route path="/" element={member(<Items />)} />
+      <Route path="/section/:id" element={member(<Section />)} />
+      <Route path="/item/:id" element={member(<Item />)} />
+      <Route path="/add" element={member(<AddItem />)} />
+      <Route path="/members" element={member(<Members />)} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}

@@ -1,2 +1,9 @@
 node_modules/
 .superpowers/
+dist/
+.data/
+test-results/
+playwright-report/
+*.log
+.env
+.env.*

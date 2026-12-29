@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true
+  },
+  "include": ["server", "shared", "e2e", "e2e-tryout", "playwright.tryout.config.ts", "client/tryout.vite.ts", "vitest.config.ts", "playwright.config.ts", "client/vite.config.ts"]
+}

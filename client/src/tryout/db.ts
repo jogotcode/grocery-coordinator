@@ -1,0 +1,150 @@
+/** The try-out's data, in IndexedDB on this device. Photos are apart, so a list read stays small. */
+import { cleanName, tidyName } from '../../../shared/names.js'
+import { ApiError } from './rules.js'
+
+export interface StoredSection { id?: number; name: string }
+export interface StoredItem {
+  id?: number
+  name: string
+  quantity: number
+  sectionId: string | null
+  photoVersion: number | null
+}
+export interface StoredPhoto { itemId: number; version: number; url: string }
+/** What has been added, by cleaned name; `last` orders those with the same count. */
+export interface StoredAddition { key: string; name: string; sectionId: string | null; count: number; last: number }
+export interface StoredBatch { requestId: string; itemIds: string[] }
+
+const SAMPLE: [string, [string, number][]][] = [
+  ['Fruit', [['Bananas', 6], ['Avocados', 3], ['Lemons', 4]]],
+  ['Cleaning', [['Surface cleaner', 1], ['Trash bags', 2], ['Paper towels', 2]]],
+  ['Dairy', [['Milk', 2], ['Eggs', 1], ['Butter', 1]]],
+]
+
+const STORES = ['sections', 'items', 'photos', 'meta', 'additions', 'batches']
+
+const unavailable = () => new ApiError(
+  'This browser will not let the try-out save your list. A private window can do this, so try a normal one.',
+  'no_storage', 0,
+)
+const inTheWay = () => new ApiError('Close the other tabs of the try-out, then reload this one.', 'blocked', 0)
+const notSaved = () => new ApiError('Could not save. This phone may be out of space.', 'storage', 0)
+
+/** A request's result. Only for use inside a transaction, which stays open while these are awaited. */
+export function result<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((done, fail) => {
+    request.onsuccess = () => done(request.result)
+    request.onerror = () => fail(request.error)
+  })
+}
+
+export async function seed(tx: IDBTransaction) {
+  for (const [section, items] of SAMPLE) {
+    const sectionId = String(await result(tx.objectStore('sections').add({ name: section })))
+    for (const [name, quantity] of items) {
+      tx.objectStore('items').add({ name, quantity, sectionId, photoVersion: null } satisfies StoredItem)
+    }
+  }
+  tx.objectStore('meta').put(new Date().toISOString(), 'since')
+}
+
+/** Counts one addition of a name. */
+export async function remember(tx: IDBTransaction, name: string, sectionId: string | null, last: number) {
+  const additions = tx.objectStore('additions')
+  const key = cleanName(name)
+  const old: StoredAddition | undefined = await result(additions.get(key))
+  await result(additions.put({
+    key, name: tidyName(name), sectionId, count: (old?.count ?? 0) + 1, last,
+  } satisfies StoredAddition))
+}
+
+/**
+ * Writes the sample list if there never was one, and counts once each item that was there before
+ * there was a history. Such an item's `last` is its id: older than any time, and in its order.
+ */
+export async function prepare(tx: IDBTransaction) {
+  const meta = tx.objectStore('meta')
+  if ((await result(meta.get('since'))) === undefined) await seed(tx)
+  if ((await result(meta.get('history'))) !== undefined) return
+  const rows: StoredItem[] = await result(tx.objectStore('items').getAll())
+  for (const row of rows) await remember(tx, row.name, row.sectionId, row.id!)
+  meta.put(true, 'history')
+}
+
+/** Empties everything. Ids are not used again, so a tab left on an old item finds it gone. */
+export async function reset(tx: IDBTransaction) {
+  for (const name of STORES) tx.objectStore(name).clear()
+  await prepare(tx)
+}
+
+let opened: Promise<IDBDatabase> | null = null
+
+function open(): Promise<IDBDatabase> {
+  opened ??= new Promise<IDBDatabase>((done, fail) => {
+    // The name is specific: every GitHub Pages site of one owner shares these.
+    const request = indexedDB.open('grocery-coordinator-tryout', 2)
+    request.onupgradeneeded = (event) => {
+      const db = request.result
+      if (event.oldVersion < 1) {
+        db.createObjectStore('sections', { keyPath: 'id', autoIncrement: true })
+        db.createObjectStore('items', { keyPath: 'id', autoIncrement: true })
+        db.createObjectStore('photos', { keyPath: 'itemId' })
+        db.createObjectStore('meta')
+      }
+      db.createObjectStore('additions', { keyPath: 'key' })
+      db.createObjectStore('batches', { keyPath: 'requestId' })
+    }
+    // A tab still on the version before holds the database until it is closed.
+    request.onblocked = () => fail(inTheWay())
+    request.onsuccess = () => {
+      // A phone can drop the connection of a page left in the background.
+      request.result.onclose = () => { opened = null }
+      // Makes way for the next version, opened in another tab.
+      request.result.onversionchange = () => {
+        request.result.close()
+        opened = null
+      }
+      done(request.result)
+    }
+    request.onerror = () => fail(request.error)
+  }).catch((err) => {
+    opened = null
+    throw err instanceof ApiError ? err : unavailable()
+  })
+  return opened
+}
+
+/**
+ * Runs `work` in one read-write transaction over everything, so two tabs or two quick taps take
+ * turns. `prepare` comes first. Nothing is kept if `work` throws.
+ */
+export async function transact<T>(work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+  let db = await open()
+  let tx: IDBTransaction
+  try {
+    tx = db.transaction(STORES, 'readwrite')
+  } catch {
+    // The connection was closed without saying so.
+    opened = null
+    db = await open()
+    tx = db.transaction(STORES, 'readwrite')
+  }
+  const finished = new Promise<void>((done, fail) => {
+    tx.oncomplete = () => done()
+    tx.onabort = () => fail(notSaved())
+  })
+  try {
+    await prepare(tx)
+    const value = await work(tx)
+    await finished
+    return value
+  } catch (err) {
+    finished.catch(() => {})
+    try {
+      tx.abort()
+    } catch {
+      // Already over.
+    }
+    throw err instanceof ApiError ? err : notSaved()
+  }
+}

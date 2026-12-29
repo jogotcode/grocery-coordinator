@@ -173,7 +173,7 @@ Decisions:
 - `useList` loads on mount, every 4 seconds while the page is visible, and on becoming visible. `adjust` changes the number at once, sends the delta, and reloads on failure with a message. A poll answer that started before an unfinished adjust is ignored.
 - One tile is open at a time; tapping elsewhere or Escape closes it.
 - Grid is three columns at every width; tile heights follow `Items.html` and `Computer.html`. Names cut off with an ellipsis; the full name is in the button's label.
-- Section order: by creation; items by creation; "Other" last. Empty sections show their heading and an "Add to <name>" tile.
+- Section order: by creation; items by creation; "No section" last. Empty sections show their heading and an "Add to <name>" tile.
 - An empty household shows "Nothing here yet" and an "Add an item" button.
 - The section screen's plus opens `/add?section=<id>` with that chip chosen.
 - "Remove item" asks once ("Remove Bananas from the household?").
