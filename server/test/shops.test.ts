@@ -388,6 +388,43 @@ describe('receipt names', () => {
   })
 })
 
+describe('receipt names of new and of wrong items', () => {
+  it('remembers what a new item is called on the receipt, also when the household had it', async () => {
+    const a = await founder(t.app)
+    const milk = await addItem(t.app, a.token, 'Milk', 5)
+    await shop(a.token, {
+      added: [
+        { name: 'Cranberry juice', bought: 1, cents: 399, receiptText: 'cran jce 64z' },
+        { name: 'milk', bought: 1, cents: 100, receiptText: 'MLK' }, { name: 'Ice', bought: 1, cents: 100 },
+      ],
+    })
+    const { items, receiptNames } = await list(a.token)
+    expect(receiptNames).toEqual({
+      'CRAN JCE 64Z': items.find((item) => item.name === 'Cranberry juice')!.id, MLK: milk.id,
+    })
+  })
+
+  it('remembers a match taken off, until the text is matched again', async () => {
+    const a = await founder(t.app)
+    const milk = await addItem(t.app, a.token, 'Milk', 5)
+    await shop(a.token, { lines: [line(milk, 1, 1, 'MLK')] })
+    await shop(a.token, { lines: [line(milk)], rejected: ['mlk', 'gv mlk', ' '] })
+    expect((await list(a.token)).receiptNames).toEqual({ MLK: null, 'GV MLK': null })
+    // The choice counts, not the match it took the place of.
+    await shop(a.token, { lines: [line(milk, 1, 1, 'MLK')], rejected: ['MLK'] })
+    expect((await list(a.token)).receiptNames).toEqual({ MLK: milk.id, 'GV MLK': null })
+  })
+
+  it('refuses texts that are too long or too many', async () => {
+    const a = await founder(t.app)
+    const added = { name: 'Ice', bought: 1, cents: 1 }
+    for (const over of [
+      { added: [{ ...added, receiptText: 'a'.repeat(121) }] }, { added: [added], rejected: ['a'.repeat(121)] },
+      { added: [added], rejected: Array(201).fill('MLK') }, { added: [added], rejected: 'MLK' },
+    ]) expect((await post(a.token, over)).statusCode).toBe(400)
+  })
+})
+
 describe('the history of additions', () => {
   it('counts the items a shop creates, once each, and not those it only counts against', async () => {
     const a = await founder(t.app)

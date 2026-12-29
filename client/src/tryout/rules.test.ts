@@ -54,10 +54,10 @@ describe('the try-out\'s "finish shop" request', () => {
   it('is read as the server reads it', () => {
     expect(checkShop(body({
       lines: [{ ...line, receiptText: ' gv whl.mlk 007874235186 ' }],
-      added: [{ name: ' Ice ', bought: 1, cents: 0 }],
+      added: [{ name: ' Ice ', bought: 1, cents: 0, receiptText: 'ice 7lb.' }], rejected: ['mlk', ' '],
     }))).toEqual({
       requestId, store: 'Store A', boughtOn: '2026-01-05',
-      lines: [{ ...line, receiptText: 'GV WHL MLK' }], added: [{ name: 'Ice', bought: 1, cents: 0 }],
+      lines: [{ ...line, receiptText: 'GV WHL MLK' }], added: [{ name: 'Ice', bought: 1, cents: 0, receiptText: 'ICE 7LB' }], rejected: ['MLK', ''],
     })
   })
 
@@ -75,6 +75,9 @@ describe('the try-out\'s "finish shop" request', () => {
       [{ lines: [{ ...line, cents: 1_000_001 }] }, 'A price must be from 0 to 10,000.00.'],
       [{ lines: [{ ...line, cents: 1.5 }] }, 'A price must be from 0 to 10,000.00.'],
       [{ lines: [{ ...line, receiptText: 'a'.repeat(121) }] }, 'A receipt line must be at most 120 characters.'],
+      [{ added: [{ name: 'Ice', bought: 1, cents: 1, receiptText: 'a'.repeat(121) }] }, 'A receipt line must be at most 120 characters.'],
+      [{ rejected: ['a'.repeat(121)] }, 'A receipt line must be at most 120 characters.'],
+      [{ rejected: Array(201).fill('a') }, 'A shop must have 1 to 200 lines.'],
       [{ added: [{ name: ' ', bought: 1, cents: 1 }] }, 'The item name must be 1 to 80 characters.'],
     ]
     for (const [over, message] of bad) expect(() => checkShop(body(over)), message).toThrow(message)

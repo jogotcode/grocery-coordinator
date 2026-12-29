@@ -59,7 +59,9 @@ export interface ShopRequest {
   store: string
   boughtOn: string
   lines: { itemId: string; bought: number; cents: number; receiptText?: string }[]
-  added: { name: string; bought: number; cents: number }[]
+  added: { name: string; bought: number; cents: number; receiptText?: string }[]
+  /** Receipt texts whose match was wrong. */
+  rejected: string[]
 }
 
 const whole = (value: unknown, min: number, max: number, message: string) => {
@@ -76,29 +78,34 @@ export function checkShop(body: unknown): ShopRequest {
   if (typeof sent.boughtOn !== 'string') throw invalid(SHOP_DATE_MESSAGE)
   const problem = shopDateProblem(sent.boughtOn)
   if (problem) throw invalid(problem)
-  const list = (value: unknown) => {
+  const array = (value: unknown): unknown[] => {
     if (!Array.isArray(value) || value.length > MAX_SHOP_LINES) throw invalid(SHOP_LINES_MESSAGE)
-    return value.map((line: Record<string, unknown> | null) => {
-      if (!line || typeof line !== 'object') throw invalid(SHOP_LINES_MESSAGE)
-      return line
-    })
+    return value
   }
+  const list = (value: unknown) => array(value).map((line) => {
+    if (!line || typeof line !== 'object') throw invalid(SHOP_LINES_MESSAGE)
+    return line as Record<string, unknown>
+  })
+  const receiptText = (value: unknown) => {
+    if (typeof value !== 'string') throw invalid(RECEIPT_TEXT_MESSAGE)
+    const text = cleanReceiptText(value)
+    if (text.length > MAX_RECEIPT_TEXT) throw invalid(RECEIPT_TEXT_MESSAGE)
+    return text
+  }
+  const named = (line: Record<string, unknown>) =>
+    line.receiptText === undefined ? {} : { receiptText: receiptText(line.receiptText) }
   const counted = (line: Record<string, unknown>) => ({
     bought: whole(line.bought, 1, MAX_QUANTITY, BOUGHT_MESSAGE),
     cents: whole(line.cents, 0, MAX_CENTS, PRICE_MESSAGE),
   })
   const lines = list(sent.lines).map((line) => {
     if (typeof line.itemId !== 'string') throw invalid(ITEM_GONE_MESSAGE)
-    const kept = { itemId: line.itemId, ...counted(line) }
-    if (line.receiptText === undefined) return kept
-    if (typeof line.receiptText !== 'string') throw invalid(RECEIPT_TEXT_MESSAGE)
-    const receiptText = cleanReceiptText(line.receiptText)
-    if (receiptText.length > MAX_RECEIPT_TEXT) throw invalid(RECEIPT_TEXT_MESSAGE)
-    return { ...kept, receiptText }
+    return { itemId: line.itemId, ...counted(line), ...named(line) }
   })
   const added = list(sent.added).map((line) =>
-    ({ name: checkName(line.name, ITEM_NAME.label, ITEM_NAME.max), ...counted(line) }))
+    ({ name: checkName(line.name, ITEM_NAME.label, ITEM_NAME.max), ...counted(line), ...named(line) }))
+  const rejected = array(sent.rejected ?? []).map(receiptText)
   const count = lines.length + added.length
   if (count < 1 || count > MAX_SHOP_LINES) throw invalid(SHOP_LINES_MESSAGE)
-  return { requestId: sent.requestId, store, boughtOn: sent.boughtOn, lines, added }
+  return { requestId: sent.requestId, store, boughtOn: sent.boughtOn, lines, added, rejected }
 }

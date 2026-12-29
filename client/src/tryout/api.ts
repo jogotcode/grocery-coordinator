@@ -206,8 +206,13 @@ async function finishShop(tx: IDBTransaction, body: unknown): Promise<Shop> {
       store: shop.store, boughtOn: shop.boughtOn,
     } satisfies StoredPurchase)
   }
-  // In receipt order, so the latest choice wins.
-  for (const line of shop.lines) {
+  // In receipt order, so the latest choice wins, and any choice over a match that was only taken off.
+  const learned: { receiptText?: string; itemId: string | null }[] = [
+    ...shop.rejected.map((text) => ({ receiptText: text, itemId: null })),
+    ...shop.lines,
+    ...shop.added.map((added) => ({ ...added, itemId: idOf.get(cleanName(added.name))! })),
+  ]
+  for (const line of learned) {
     if (!line.receiptText) continue
     await result(tx.objectStore('receiptNames')
       .put({ text: line.receiptText, itemId: line.itemId } satisfies StoredReceiptName))
