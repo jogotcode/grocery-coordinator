@@ -30,6 +30,7 @@ export function AddItem() {
   const navigate = useNavigate()
   const back = useBack()
   const [params] = useSearchParams()
+  const adding = useAction()
   const queueing = useAction()
   const reading = useAction()
   const [queue] = useState(() => queueFor(queueOwner(me!.user.id, me!.household!.id)))
@@ -100,6 +101,7 @@ export function AddItem() {
   }
 
   const another = () => {
+    adding.clear()
     queue.clearError()
     queueing.run(async () => {
       const next = entry()
@@ -118,6 +120,7 @@ export function AddItem() {
   }
 
   function pick(one: Addition, place: number) {
+    adding.clear()
     queue.clearError()
     queueing.run(async () => {
       const section = sections.some((known) => known.id === one.sectionId) ? one.sectionId : null
@@ -181,7 +184,7 @@ export function AddItem() {
     if (locked) return
     queueing.clear()
     queue.clearError()
-    queueing.run(async () => {
+    adding.run(async () => {
       const typed = filled ? entry() : null
       if (typed && withEntry(queued, typed).length > BATCH_MAX) throw new Error(FULL)
       send(typed)
@@ -281,7 +284,7 @@ export function AddItem() {
         <div className="add-send">
           {sent?.lost ? <Unconfirmed sending={sending} onRetry={() => send(null)} /> : (
             <>
-              <ErrorText>{reading.error || refusal || error}</ErrorText>
+              <ErrorText>{reading.error || adding.error || refusal || error}</ErrorText>
               <Button type="submit" disabled={locked || reading.busy || count === 0}>
                 {count > 1 ? `Add ${count} items to household` : 'Add to household'}
               </Button>

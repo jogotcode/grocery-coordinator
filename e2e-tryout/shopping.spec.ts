@@ -129,3 +129,20 @@ test('a list saved by the published try-out is kept, and can be shopped', async 
   await page.getByRole('link', { name: 'See household items' }).click()
   await expect(number(page, 'Oat milk', 3)).toBeVisible()
 })
+
+test('a shop this phone cannot save is refused, and can still be changed', async ({ page }) => {
+  // As a full phone does: the write of the shop fails.
+  await page.addInitScript(`{
+    const add = IDBObjectStore.prototype.add
+    IDBObjectStore.prototype.add = function (...args) {
+      if (this.name === 'shops') throw new DOMException('full', 'QuotaExceededError')
+      return add.apply(this, args)
+    }
+  }`)
+  await page.goto('./')
+  await typeIn(page, 'Store A\nMilk 3.59')
+  await page.getByRole('button', { name: 'Finish shop' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Could not save. This phone may be out of space.')
+  await expect(page.getByLabel('Store')).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Scan again' })).toBeEnabled()
+})

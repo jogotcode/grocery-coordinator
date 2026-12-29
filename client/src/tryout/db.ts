@@ -51,7 +51,8 @@ const unavailable = () => new ApiError(
 )
 const inTheWay = () => new ApiError('Close the other tabs of the try-out, then reload this one.', 'blocked', 0)
 const outOfDate = () => new ApiError('This page is out of date. Reload this page.', 'outdated', 0)
-const notSaved = () => new ApiError('Could not save. This phone may be out of space.', 'storage', 0)
+// A refusal and not a silence: nothing of the transaction was kept.
+const notSaved = () => new ApiError('Could not save. This phone may be out of space.', 'storage', 400)
 
 /** A request's result. Only for use inside a transaction, which stays open while these are awaited. */
 export function result<T>(request: IDBRequest<T>): Promise<T> {
