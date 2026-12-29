@@ -323,7 +323,7 @@ describe('matchReceipt numbers', () => {
 
   it('adds two receipt names for one item', () => {
     expect(matchReceipt([line('YOGURT', 99, 2), line('GV YOGURT', 100)], list, {}))
-      .toEqual([{ line: line('YOGURT', 199, 3), itemId: yogurt.id, bought: 3 }])
+      .toEqual([{ line: line('YOGURT', 199, 3), itemId: yogurt.id, bought: 3, also: ['GV YOGURT'] }])
   })
 
   it('takes all that was needed of goods sold by weight, else one', () => {
