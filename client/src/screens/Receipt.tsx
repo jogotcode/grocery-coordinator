@@ -5,7 +5,7 @@ import type { Item } from '../../../shared/types.js'
 import { LineDialog } from '../components/LineDialog.js'
 import { Unconfirmed } from '../components/Unconfirmed.js'
 import { localDay } from '../days.js'
-import { leftOf, rowKey, unmatch, type Draft, type Row } from '../draft.js'
+import { leftOf, newName, receiptWords, rowKey, suggested, takeOff, unmatch, type Draft, type Row } from '../draft.js'
 import { useList } from '../list.js'
 import { formatCents } from '../money.js'
 import { ItemPicture } from '../pictures.js'
@@ -56,9 +56,9 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
     focusRow(next.key)
   }
 
-  function takeOff(key: string) {
+  function drop(key: string) {
     flushSync(() => {
-      setRows((all) => all.filter((row) => row.key !== key))
+      scan.change((now) => takeOff(now, key))
       setEditing(null)
     })
     page.current?.querySelector('h1')?.focus()
@@ -69,6 +69,11 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
     if (row.unpriced) return setEditing({ row, how: 'edit' })
     flushSync(() => setRows((all) => all.map((one) => (one.key === row.key ? { ...one, adding: true } : one))))
     focusRow(row.key)
+  }
+
+  function take(row: Row, item: Item) {
+    if (row.unpriced) return setEditing({ row: { ...row, itemId: item.id, byHand: true }, how: 'edit' })
+    save(suggested(row, item))
   }
 
   /** "Enter" or "Go" in a field only leaves it: a shop is finished by its button alone. */
@@ -122,22 +127,8 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
               <>
                 <ul className="loose-lines" aria-label="Lines not on your list">
                   {loose.map((row) => (
-                    <li key={row.key} data-row={row.key}>
-                      <div className="loose-text">
-                        <div className="loose-name">{row.name}</div>
-                        <div className="loose-note">
-                          Not on your list · {row.unpriced ? 'No price' : formatCents(row.cents)}
-                        {row.bought > 1 && ` · ${row.bought} bought`}
-                        </div>
-                      </div>
-                      <button type="button" className="pill" aria-label={`Add it: ${row.name}`} onClick={() => addIt(row)}>
-                        Add it
-                      </button>
-                      <button type="button" className="pill" aria-label={`Match to an item: ${row.name}`}
-                        onClick={() => setEditing({ row, how: 'match' })}>
-                        Match to an item
-                      </button>
-                    </li>
+                    <LooseLine key={row.key} row={row} items={items ?? []} onAdd={() => addIt(row)}
+                      onTake={(item) => take(row, item)} onMatch={() => setEditing({ row, how: 'match' })} />
                   ))}
                 </ul>
                 <p className="loose-hint">Lines you do not add or match are left out.</p>
@@ -168,7 +159,7 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
           row={editing.row ?? {
             key: rowKey(), text: '', name: '', itemId: null, adding: true, bought: 1, cents: 0, byHand: false,
           }}
-          onSave={save} onTakeOff={takeOff} onClose={() => setEditing(null)} />
+          onSave={save} onTakeOff={drop} onClose={() => setEditing(null)} />
       )}
     </Shell>
   )
@@ -178,15 +169,53 @@ function RowTile({ row, item, rows, onOpen }: { row: Row; item: Item | undefined
   const name = item?.name ?? row.name
   const price = formatCents(row.cents)
   const note = `${row.bought} bought, ${item ? `${leftOf(rows, item)} left` : 'new item'}`
+  const words = receiptWords(row)
   return (
     <li className="tile" data-row={row.key}>
-      <button type="button" className="tile-link" aria-label={`Change ${name}: ${price}, ${note}`} onClick={onOpen}>
+      <button type="button" className="tile-link" onClick={onOpen}
+        aria-label={`Change ${name}: ${price}, ${note}${words && `, on the receipt: ${words}`}`}>
         <span className="tile-picture"><ItemPicture item={item ?? { name, photoUrl: null }} /></span>
         <span className="tile-caption">
           <span className="tile-name">{name}</span>
           <span className="tile-price">{price}</span>
         </span>
         <span className="tile-note">{note}</span>
+        {words && <span className="tile-words">{words}</span>}
+      </button>
+    </li>
+  )
+}
+
+/** A line that matched nothing, with the items it may be. */
+function LooseLine({ row, items, onAdd, onTake, onMatch }: {
+  row: Row; items: Item[]; onAdd(): void; onTake(item: Item): void; onMatch(): void
+}) {
+  // As printed, to be found on the receipt.
+  const printed = row.text ? newName(row.text) : row.name
+  const likely = (row.likely ?? []).flatMap((id) => items.find((item) => item.id === id) ?? [])
+  return (
+    <li data-row={row.key}>
+      <div className="loose-text">
+        <div className="loose-name">{printed}</div>
+        <div className="loose-note">
+          Not on your list · {row.unpriced ? 'No price' : formatCents(row.cents)}
+          {row.bought > 1 && ` · ${row.bought} bought`}
+        </div>
+      </div>
+      {likely.length > 0 && (
+        <div className="likely" role="group" aria-label={`Is this one of yours? ${printed}`}>
+          <p className="loose-note">Is this one of yours?</p>
+          {likely.map((item) => (
+            <button type="button" key={item.id} aria-label={`Match ${row.text} to ${item.name}`} onClick={() => onTake(item)}>
+              <span className="likely-picture"><ItemPicture item={item} /></span>
+              <span className="likely-name">{item.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <button type="button" className="pill" aria-label={`Add it: ${printed}`} onClick={onAdd}>Add it</button>
+      <button type="button" className="pill" aria-label={`Match to an item: ${printed}`} onClick={onMatch}>
+        Match to an item
       </button>
     </li>
   )

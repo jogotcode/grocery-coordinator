@@ -72,7 +72,7 @@ test('the receipt is shown for checking, and nothing changes until it is finishe
 test('lines are corrected, matched, added and taken off, then finished', async ({ page }) => {
   await household(page)
   const bodies = sent(page)
-  await typeIn(page, `${RECEIPT}\nBNNA ORGNC BNCH XL 2.00\nPAPER BAG 0.10`)
+  await typeIn(page, `${RECEIPT}\nHSE SPCL NO 9 2.00\nPAPER BAG 0.10`)
 
   await tile(page, 'Bananas').click()
   const price = dialog(page).getByLabel('Price paid')
@@ -95,7 +95,7 @@ test('lines are corrected, matched, added and taken off, then finished', async (
   await expect(tile(page, 'Sourdough loaf')).toContainText('1 bought, new item')
   await expect(tile(page, 'Sourdough loaf')).toBeFocused()
 
-  await page.getByRole('button', { name: /^Match to an item: Bnna/ }).click()
+  await page.getByRole('button', { name: /^Match to an item: Hse/ }).click()
   await save(page)
   await expect(dialog(page).getByRole('alert')).toHaveText('Choose an item.')
   await dialog(page).getByLabel('Which item').selectOption({ label: 'Avocados' })
@@ -119,16 +119,16 @@ test('lines are corrected, matched, added and taken off, then finished', async (
   expect(bodies).toHaveLength(1)
   expect(bodies[0]).toMatchObject({ store: 'Corner shop', boughtOn: '2026-01-05' })
   expect(bodies[0].lines.map((line: any) => [line.bought, line.cents, line.receiptText])).toEqual([
-    [2, 123456, undefined], [2, 718, undefined], [1, 200, 'BNNA ORGNC BNCH XL'],
+    [2, 123456, undefined], [2, 718, undefined], [1, 200, 'HSE SPCL NO 9'],
   ])
   expect(bodies[0].added).toEqual([
-    { name: 'Sourdough loaf', bought: 1, cents: 550 }, { name: 'Ice', bought: 1, cents: 200 },
+    { name: 'Sourdough loaf', bought: 1, cents: 550, receiptText: 'SOURDOUGH LOAF' }, { name: 'Ice', bought: 1, cents: 200 },
   ])
   expect(await quantities(page)).toEqual({ Bananas: 4, Milk: 0, Avocados: 2, 'Sourdough loaf': 0, Ice: 0 })
 
   // The match made by hand is remembered.
   await page.goto('/')
-  await typeIn(page, 'BNNA ORGNC BNCH XL 2.25')
+  await typeIn(page, 'HSE SPCL NO 9 2.25')
   await expect(tile(page, 'Avocados')).toContainText('$2.25')
 })
 
@@ -295,7 +295,7 @@ test('typed lines that could not be used are listed, to be completed', async ({ 
   await finish(page).click()
   await expect(page).toHaveURL(/\/shop\//)
   expect(bodies[0].lines).toHaveLength(2)
-  expect(bodies[0].added).toEqual([{ name: 'Jam', bought: 1, cents: 250 }])
+  expect(bodies[0].added).toEqual([{ name: 'Jam', bought: 1, cents: 250, receiptText: 'JAM' }])
 })
 
 test('an item chosen in an open line and then removed is said so, and the choice is made again', async ({ page }) => {
@@ -316,4 +316,60 @@ test('an item chosen in an open line and then removed is said so, and the choice
   await which.selectOption({ label: 'Bananas' })
   await save(page)
   await expect(tile(page, 'Bananas')).toContainText('$3.59')
+})
+
+test('a shortened name finds its item, and an unclear one is a tap away and known from then on', async ({ page }) => {
+  await startHousehold(page)
+  await post(page, 'Cranberry juice', 2)
+  await post(page, 'Cranberry sauce', 1)
+  await post(page, 'Bananas', 3)
+  await page.reload()
+  await typeIn(page, 'Store A\nCRAN JCE 3.99\nCRNBRY 2.50')
+  await expect(tile(page, 'Cranberry juice')).toContainText('CRAN JCE')
+  await expect(tile(page, 'Cranberry juice')).toHaveAccessibleName(/on the receipt: CRAN JCE$/)
+  await expect(page.getByText('Is this one of yours?')).toBeVisible()
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expectTapTargets(page)
+    expect(await page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')).toBe(0)
+  }
+  await page.getByRole('button', { name: 'Match CRNBRY to Cranberry sauce', exact: true }).click()
+  await expect(tile(page, 'Cranberry sauce')).toBeFocused()
+  await expect(tile(page, 'Cranberry sauce')).toContainText('CRNBRY')
+  await page.getByRole('button', { name: 'Finish shop' }).click()
+  await expect(page.getByRole('heading', { name: 'You finished a shop' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'See household items' }).click()
+  await typeIn(page, 'Store B\nCRNBRY 2.25')
+  await expect(tile(page, 'Cranberry sauce')).toContainText('$2.25')
+})
+
+test('a match taken off does not return, and a new item is found by its receipt name', async ({ page }) => {
+  await startHousehold(page)
+  await post(page, 'Cranberry juice', 2)
+  await post(page, 'Cranberry sauce', 1)
+  await post(page, 'Bananas', 3)
+  await page.reload()
+  await typeIn(page, 'Store A\nCRAN JCE 3.99\nSRDGH LOAF 5.50')
+  await tile(page, 'Cranberry juice').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Take it off' }).click()
+  await expect(tile(page, 'Cranberry juice')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add it: Srdgh loaf' }).click()
+  await expect(tile(page, 'Sourdough loaf')).toContainText('SRDGH LOAF')
+  await tile(page, 'Sourdough loaf').click()
+  await page.getByRole('dialog').getByLabel('Name of the new item').fill('Our bread')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Finish shop' }).click()
+  await expect(page.getByRole('heading', { name: 'You finished a shop' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'See household items' }).click()
+  await typeIn(page, 'Store B\nCRAN JCE 3.99\nSRDGH LOAF 5.25')
+  await expect(tile(page, 'Our bread')).toContainText('$5.25')
+  await expect(tile(page, 'Cranberry juice')).toHaveCount(0)
+  // It is still offered, and the likeliest is first in the whole list too.
+  await page.getByRole('button', { name: 'Match to an item: Cran jce' }).click()
+  await expect(page.getByRole('dialog').getByRole('option')).toContainText(['Choose an item', 'A new item', 'Cranberry juice'])
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: 'Match CRAN JCE to Cranberry juice' }).click()
+  await expect(tile(page, 'Cranberry juice')).toContainText('$3.99')
 })

@@ -26,7 +26,9 @@ export function LineDialog({ how, row, items, onSave, onTakeOff, onClose }: {
   const [price, setPrice] = useState(how === 'add' || row.unpriced ? '' : dollars(row.cents))
   const [error, setError] = useState('')
   const which = useId()
-  const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name))
+  const place = (item: Item) => (row.likely?.indexOf(item.id) ?? -1) + 1 || Infinity
+  // The likeliest first, then the rest by name.
+  const sorted = [...items].sort((a, b) => (place(a) < place(b) ? -1 : place(a) > place(b) ? 1 : a.name.localeCompare(b.name)))
   const chosen = items.find((item) => item.id === choice)
   const gone = choice !== '' && choice !== NEW && !chosen
 
