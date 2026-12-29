@@ -2,9 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Me } from '../../shared/types.js'
 import { api, ApiError, onSignedOut } from './api.js'
 import { forgetInvite } from './invite.js'
+import { addingFor } from './adding.js'
 import { forgetKept } from './kept.js'
 import { listFor } from './list.js'
 import { queueFor, queueOwner } from './queue.js'
+import { recipesFor } from './recipes.js'
 import { scanFor } from './scan.js'
 import { Button, ErrorText } from './ui.js'
 
@@ -81,8 +83,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (left) forgetKept()
     queueFor(owner)
     scanFor(owner)
+    addingFor(owner)
     // The store of a new owner is made by the screen that shows it.
-    if (!owner) listFor(null, () => {})
+    if (!owner) {
+      listFor(null, () => {})
+      recipesFor(null, () => {})
+    }
   }, [owner, left])
 
   const load = useCallback(() => {

@@ -8,6 +8,8 @@ import { Item } from './screens/Item.js'
 import { Items } from './screens/Items.js'
 import { Join } from './screens/Join.js'
 import { Members } from './screens/Members.js'
+import { Recipe } from './screens/Recipe.js'
+import { Recipes } from './screens/Recipes.js'
 import { Scan } from './screens/Scan.js'
 import { Section } from './screens/Section.js'
 import { Shop } from './screens/Shop.js'
@@ -55,6 +57,8 @@ export function App() {
         <Route path="/add" element={member(<AddItem />)} />
         <Route path="/scan" element={member(<Scan />)} />
         <Route path="/shop/:id" element={member(<Shop />)} />
+        <Route path="/recipes" element={member(<Recipes />)} />
+        <Route path="/recipes/:id" element={member(<Recipe />)} />
         <Route path="/members" element={member(<Members />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
