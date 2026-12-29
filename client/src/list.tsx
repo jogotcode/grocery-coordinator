@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Item, ListData } from '../../shared/types.js'
 import { api, ApiError } from './api.js'
 import { startPolling } from './poll.js'
+import { queueOwner } from './queue.js'
 import { useSession } from './session.js'
 
 export const REMOVED = 'This item was removed.'
@@ -31,10 +32,10 @@ const PROBLEM_MS = 5000
 const limit = (quantity: number) => Math.min(999, Math.max(0, quantity))
 
 /**
- * One household's list, shared by the screens so that a change still on its way to the server
+ * One person's view of their household's list, shared by the screens so that a change still on its way to the server
  * survives moving between them.
  */
-export function createStore(householdId: string, onNoHousehold: () => void) {
+export function createStore(owner: string, onNoHousehold: () => void) {
   let snapshot: Snapshot = { data: null, loadError: null, changeError: null }
   const listeners = new Set<() => void>()
   const unanswered = new Map<string, Unanswered>()
@@ -124,7 +125,7 @@ export function createStore(householdId: string, onNoHousehold: () => void) {
   }
 
   return {
-    householdId,
+    owner,
     load,
     /** Checks the list every few seconds until the returned function is called. */
     watch() {
@@ -172,15 +173,20 @@ export function createStore(householdId: string, onNoHousehold: () => void) {
 
 let current: ReturnType<typeof createStore> | null = null
 
+/**
+ * The store of one person in one household, so that on a shared phone neither a closed banner nor
+ * cached news passes to the next. Null, when nobody is in a household, forgets it.
+ */
+export function listFor(owner: string | null, onNoHousehold: () => void) {
+  if (owner === null) current = null
+  else if (current?.owner !== owner) current = createStore(owner, onNoHousehold)
+  return current
+}
+
 function useStore() {
   const { me, refresh } = useSession()
-  const householdId = me!.household!.id
-  const [store] = useState(() => {
-    if (current?.householdId !== householdId) {
-      current = createStore(householdId, () => void refresh().catch(() => {}))
-    }
-    return current
-  })
+  const owner = queueOwner(me!.user.id, me!.household!.id)
+  const [store] = useState(() => listFor(owner, () => void refresh().catch(() => {}))!)
   return store
 }
 

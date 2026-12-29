@@ -61,6 +61,22 @@ export function draftFrom(
   }
 }
 
+/** A row as the person saved it: an item of the list, or a new one called `typed`. */
+export function savedRow(row: Row, item: Item | null, { typed, bought, cents }:
+  { typed: string; bought: number; cents: number }): Row {
+  return {
+    ...row,
+    itemId: item?.id ?? null,
+    adding: item === null,
+    // A line added by hand takes the item's name, so it still has one if the item is removed.
+    name: item === null ? typed : row.text ? row.name : item.name,
+    bought,
+    cents,
+    unpriced: false,
+    byHand: item !== null && (row.byHand || item.id !== row.itemId),
+  }
+}
+
 /** Rows whose item was removed meanwhile are as if nothing matched them. */
 export function unmatch(draft: Draft, items: Item[]): Draft {
   const there = new Set(items.map((item) => item.id))

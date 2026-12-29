@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseReceipt } from '../../shared/receipt.js'
 import type { Item } from '../../shared/types.js'
-import { draftFrom, leftOf, newName, shopBody, unmatch } from './draft.js'
+import { draftFrom, leftOf, newName, savedRow, shopBody, unmatch } from './draft.js'
 
 const item = (id: string, name: string, quantity: number): Item =>
   ({ id, name, quantity, sectionId: null, photoUrl: null })
@@ -68,5 +68,25 @@ describe('typed lines without a price', () => {
       items, {}, '2026-12-28', 'id-1')
     expect(made.rows[1]).toMatchObject({ name: 'Bananas', text: 'Bananas', itemId: null, adding: false, unpriced: true })
     expect(shopBody(made, items)).toMatchObject({ lines: [{ itemId: '1' }], added: [] })
+  })
+})
+
+describe('a saved line', () => {
+  const added = { key: 'k', text: '', name: '', itemId: null, adding: true, bought: 1, cents: 0, byHand: false }
+  const entered = { typed: '', bought: 2, cents: 100 }
+
+  it('keeps the name of the item it was matched to, should the item be removed', () => {
+    const saved = savedRow(added, items[0]!, entered)
+    expect(saved).toMatchObject({ itemId: '1', name: 'Milk', adding: false, byHand: true, bought: 2, cents: 100 })
+    expect(unmatch({ ...draft(), rows: [saved] }, []).rows[0]).toMatchObject({ itemId: null, name: 'Milk' })
+    expect(savedRow(saved, items[1]!, entered).name).toBe('Bananas')
+  })
+
+  it('keeps the name from the receipt, which a new item would be called', () => {
+    const milk = draft().rows[0]!
+    expect(savedRow(milk, items[1]!, entered)).toMatchObject({ name: 'Gv whl milk', itemId: '2', byHand: true })
+    expect(savedRow(milk, items[0]!, entered).byHand).toBe(false)
+    expect(savedRow(milk, null, { ...entered, typed: 'Oat milk' }))
+      .toMatchObject({ name: 'Oat milk', itemId: null, adding: true, byHand: false, unpriced: false })
   })
 })

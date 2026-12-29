@@ -1,13 +1,14 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { tidyName } from '../../../shared/names.js'
 import { ITEM_NAME, nameMessage } from '../../../shared/rules.js'
 import type { Item } from '../../../shared/types.js'
-import type { Row } from '../draft.js'
+import { savedRow, type Row } from '../draft.js'
 import { dollars, parseDollars } from '../money.js'
 import { Button, Dialog, ErrorText, Field } from '../ui.js'
 import { Stepper } from './Stepper.js'
 
 const NEW = 'new'
+const REMOVED = 'That item was removed from your list. Choose again.'
 const BAD_PRICE = 'Enter a price from 0 to 10,000.00, like 3.59.'
 
 /** One receipt line: which item it is, how many were bought and what was paid. */
@@ -26,6 +27,15 @@ export function LineDialog({ how, row, items, onSave, onTakeOff, onClose }: {
   const [error, setError] = useState('')
   const which = useId()
   const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name))
+  const chosen = items.find((item) => item.id === choice)
+  const gone = choice !== '' && choice !== NEW && !chosen
+
+  // Removed while the dialog was open: saving it would quietly drop the line.
+  useEffect(() => {
+    if (!gone) return
+    setChoice('')
+    setError(REMOVED)
+  }, [gone])
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -33,22 +43,13 @@ export function LineDialog({ how, row, items, onSave, onTakeOff, onClose }: {
     event.stopPropagation()
     const cents = parseDollars(price)
     const typed = tidyName(name)
+    if (gone) return
     if (!choice) return setError('Choose an item.')
     if (choice === NEW && (!typed || typed.length > ITEM_NAME.max)) {
       return setError(nameMessage(ITEM_NAME.label, ITEM_NAME.max))
     }
     if (cents === null) return setError(BAD_PRICE)
-    const itemId = choice === NEW ? null : choice
-    onSave({
-      ...row,
-      itemId,
-      adding: itemId === null,
-      name: itemId === null ? typed : row.name,
-      bought,
-      cents,
-      unpriced: false,
-      byHand: itemId !== null && (row.byHand || itemId !== row.itemId),
-    })
+    onSave(savedRow(row, chosen ?? null, { typed, bought, cents }))
   }
 
   const title = how === 'add' ? 'Add a line' : how === 'match' ? 'Match to an item'
@@ -61,7 +62,7 @@ export function LineDialog({ how, row, items, onSave, onTakeOff, onClose }: {
         <div className="field">
           <label htmlFor={which}>Which item</label>
           <select id={which} value={choice} onChange={(e) => setChoice(e.target.value)}>
-            {how === 'match' && <option value="">Choose an item</option>}
+            {(how === 'match' || choice === '') && <option value="">Choose an item</option>}
             <option value={NEW}>A new item</option>
             {sorted.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>

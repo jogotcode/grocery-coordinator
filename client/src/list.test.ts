@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Item } from '../../shared/types.js'
 import { api, ApiError } from './api.js'
-import { createStore } from './list.js'
+import { createStore, listFor } from './list.js'
 
 vi.mock('./api.js', async (original) => ({ ...(await original<object>()), api: vi.fn() }))
 
@@ -24,6 +24,7 @@ beforeEach(() => {
     if (path === '/list') {
       return listFails ? Promise.reject(offline()) : Promise.resolve({ sections: [], items: structuredClone(held) })
     }
+    if (path.endsWith('/seen')) return Promise.resolve(undefined as never)
     const id = path.split('/')[2]!
     const { delta } = body as { delta: number }
     return new Promise<unknown>((resolve, reject) => {
@@ -204,4 +205,18 @@ test('several screens watching one list check it once every 4 seconds, and not a
   await vi.advanceTimersByTimeAsync(8000)
   expect(lists()).toBe(3)
   vi.unstubAllGlobals()
+})
+
+test('each person in a household has their own list, and signing out forgets it', async () => {
+  const nothing = () => {}
+  const a = listFor('a:home', nothing)!
+  await a.load()
+  a.seen('shop-1')
+  expect(listFor('a:home', nothing)).toBe(a)
+  const b = listFor('b:home', nothing)!
+  // No closed banner and no cached news carry over.
+  expect(b).not.toBe(a)
+  expect(b.snapshot().data).toBeNull()
+  expect(listFor(null, nothing)).toBeNull()
+  expect(listFor('b:home', nothing)).not.toBe(b)
 })
