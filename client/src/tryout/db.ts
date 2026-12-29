@@ -1,6 +1,6 @@
 /** The try-out's data, in IndexedDB on this device. Photos are apart, so a list read stays small. */
 import { cleanName, tidyName } from '../../../shared/names.js'
-import type { ShopLine } from '../../../shared/types.js'
+import type { Ingredient, ShopLine } from '../../../shared/types.js'
 import { ApiError } from './rules.js'
 
 export interface StoredSection { id?: number; name: string }
@@ -34,6 +34,17 @@ export interface StoredPurchase {
   store: string
   boughtOn: string
 }
+/** A removed one stays, empty, so that the request that made it does not make it anew. */
+export interface StoredRecipe {
+  id?: number
+  requestId: string
+  name: string
+  ingredients: Ingredient[]
+  steps: string[]
+  version: number
+  removed: boolean
+}
+export interface StoredRecipePhoto { recipeId: number; version: number; url: string }
 /** How a receipt line was matched by hand. */
 export interface StoredReceiptName { text: string; itemId: string }
 
@@ -43,7 +54,27 @@ const SAMPLE: [string, [string, number][]][] = [
   ['Dairy', [['Milk', 2], ['Eggs', 1], ['Butter', 1]]],
 ]
 
-const STORES = ['sections', 'items', 'photos', 'meta', 'additions', 'batches', 'shops', 'purchases', 'receiptNames']
+const SAMPLE_RECIPE: StoredRecipe = {
+  requestId: 'sample',
+  name: 'Banana pancakes',
+  ingredients: [
+    { name: 'Bananas', amount: '2' }, { name: 'Eggs', amount: '2' }, { name: 'Milk', amount: '1 cup' },
+    { name: 'Flour', amount: '1 cup' }, { name: 'Butter', amount: '1 tbsp' },
+  ],
+  steps: [
+    'Mash the bananas in a bowl, then beat in the eggs and milk.',
+    'Stir in the flour until there are no dry patches.',
+    'Melt a little butter in a pan over medium heat.',
+    'Pour in small rounds and cook for about 2 minutes on each side.',
+  ],
+  version: 1,
+  removed: false,
+}
+
+const STORES = [
+  'sections', 'items', 'photos', 'meta', 'additions', 'batches', 'shops', 'purchases', 'receiptNames',
+  'recipes', 'recipePhotos',
+]
 
 const unavailable = () => new ApiError(
   'This browser will not let the try-out save your list. A private window can do this, so try a normal one.',
@@ -89,6 +120,11 @@ export async function remember(tx: IDBTransaction, name: string, sectionId: stri
 export async function prepare(tx: IDBTransaction) {
   const meta = tx.objectStore('meta')
   if ((await result(meta.get('since'))) === undefined) await seed(tx)
+  // Once, also for a list from before there were recipes; removed, it stays removed.
+  if ((await result(meta.get('sampleRecipe'))) === undefined) {
+    tx.objectStore('recipes').add({ ...SAMPLE_RECIPE })
+    meta.put(true, 'sampleRecipe')
+  }
   if ((await result(meta.get('history'))) !== undefined) return
   const rows: StoredItem[] = await result(tx.objectStore('items').getAll())
   for (const row of rows) await remember(tx, row.name, row.sectionId, row.id!)
@@ -108,7 +144,7 @@ let blocked = false
 function open(): Promise<IDBDatabase> {
   opened ??= new Promise<IDBDatabase>((done, fail) => {
     // The name is specific: every GitHub Pages site of one owner shares these.
-    const request = indexedDB.open('grocery-coordinator-tryout', 3)
+    const request = indexedDB.open('grocery-coordinator-tryout', 4)
     request.onupgradeneeded = (event) => {
       const db = request.result
       if (event.oldVersion < 1) {
@@ -121,9 +157,13 @@ function open(): Promise<IDBDatabase> {
         db.createObjectStore('additions', { keyPath: 'key' })
         db.createObjectStore('batches', { keyPath: 'requestId' })
       }
-      db.createObjectStore('shops', { keyPath: 'id', autoIncrement: true })
-      db.createObjectStore('purchases', { keyPath: 'id', autoIncrement: true })
-      db.createObjectStore('receiptNames', { keyPath: 'text' })
+      if (event.oldVersion < 3) {
+        db.createObjectStore('shops', { keyPath: 'id', autoIncrement: true })
+        db.createObjectStore('purchases', { keyPath: 'id', autoIncrement: true })
+        db.createObjectStore('receiptNames', { keyPath: 'text' })
+      }
+      db.createObjectStore('recipes', { keyPath: 'id', autoIncrement: true })
+      db.createObjectStore('recipePhotos', { keyPath: 'recipeId' })
     }
     // A tab still on the version before holds the database until it is closed. A second request
     // would only queue behind this one and never be heard of, so this one answers until then.
