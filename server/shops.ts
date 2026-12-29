@@ -8,7 +8,7 @@ import {
 import { PURCHASES_SHOWN, shopDateProblem, unitCents } from '../shared/shops.js'
 import { cleanName } from '../shared/names.js'
 import { cleanReceiptText } from '../shared/receipt.js'
-import type { ItemPurchases, NewItem, Purchase, Shop, ShopLine, ShopNews } from '../shared/types.js'
+import type { ItemPurchases, ListData, NewItem, Purchase, Shop, ShopLine, ShopNews } from '../shared/types.js'
 import { addItems } from './additions.js'
 import { guards } from './auth.js'
 import type { Db } from './db.js'
@@ -33,8 +33,10 @@ const shopBody = z.object({
     itemId: z.string(ITEM_GONE_MESSAGE), bought, cents, receiptText: receiptText.optional(),
   }, SHOP_LINES_MESSAGE)),
   added: lineList(z.object({
-    name: nameSchema(ITEM_NAME.label, ITEM_NAME.max), bought, cents,
+    name: nameSchema(ITEM_NAME.label, ITEM_NAME.max), bought, cents, receiptText: receiptText.optional(),
   }, SHOP_LINES_MESSAGE)),
+  // Texts whose match was wrong.
+  rejected: lineList(receiptText).default([]),
 }, 'Check the receipt and try again.').refine(
   (body) => {
     const count = body.lines.length + body.added.length
@@ -176,8 +178,13 @@ async function finishShop(tx: Db, householdId: string, userId: string, body: Sho
       [shopId, id, total.bought, total.cents],
     )
   }
-  // In receipt order, so the latest choice wins.
-  for (const line of body.lines) {
+  // In receipt order, so the latest choice wins, and any choice over a match that was only taken off.
+  const learned: { receiptText?: string | undefined; itemId: string | null }[] = [
+    ...body.rejected.map((text) => ({ receiptText: text, itemId: null })),
+    ...body.lines,
+    ...body.added.map((added) => ({ receiptText: added.receiptText, itemId: idOf.get(cleanName(added.name))! })),
+  ]
+  for (const line of learned) {
     if (!line.receiptText) continue
     await tx.query(
       `INSERT INTO receipt_names (household_id, text, item_id) VALUES ($1, $2, $3)
@@ -205,8 +212,8 @@ export async function latestNews(db: Db, householdId: string, userId: string): P
   return row ? { id: row.id, byName: row.by_name, got: row.got, needed: row.needed } : null
 }
 
-export async function receiptNames(db: Db, householdId: string): Promise<Record<string, string>> {
-  const rows = await db.query<{ text: string; item_id: string }>(
+export async function receiptNames(db: Db, householdId: string): Promise<ListData['receiptNames']> {
+  const rows = await db.query<{ text: string; item_id: string | null }>(
     'SELECT text, item_id FROM receipt_names WHERE household_id = $1',
     [householdId],
   )

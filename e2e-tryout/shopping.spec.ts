@@ -24,9 +24,9 @@ async function finish(page: Page) {
 
 test('one person alone scans, finishes and sees the prices', async ({ page }) => {
   await page.goto('./')
-  await typeIn(page, 'Store A\nBananas 1.49\nMilk 3.59\nMilk 3.59\nSOURDOUGH LOAF 5.50\nBNNA ORGNC BNCH XL 2.00')
+  await typeIn(page, 'Store A\nBananas 1.49\nMilk 3.59\nMilk 3.59\nSOURDOUGH LOAF 5.50\nHSE SPCL NO 9 2.00')
   await page.getByRole('button', { name: 'Add it: Sourdough loaf' }).click()
-  await page.getByRole('button', { name: /^Match to an item: Bnna/ }).click()
+  await page.getByRole('button', { name: /^Match to an item: Hse/ }).click()
   await page.getByRole('dialog').getByLabel('Which item').selectOption({ label: 'Lemons' })
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
   await finish(page)
@@ -53,7 +53,7 @@ test('one person alone scans, finishes and sees the prices', async ({ page }) =>
   await page.getByRole('button', { name: 'Back to items' }).click()
 
   // The match made by hand is remembered, and a second price shows as the best.
-  await typeIn(page, 'Store B\nBNNA ORGNC BNCH XL 1.00\nMilk 3.00')
+  await typeIn(page, 'Store B\nHSE SPCL NO 9 1.00\nMilk 3.00')
   await expect(tile(page, 'Lemons')).toBeVisible()
   await finish(page)
   await page.getByRole('link', { name: 'Milk, 1' }).click()
@@ -70,8 +70,8 @@ test('one person alone scans, finishes and sees the prices', async ({ page }) =>
   await expect(region(page, 'Got')).toContainText('Lemons')
   await expect(region(page, 'Got').getByRole('link')).toHaveCount(3)
   await page.getByRole('link', { name: 'See household items' }).click()
-  await typeIn(page, 'BNNA ORGNC BNCH XL 1.00')
-  await expect(page.getByRole('button', { name: /^Add it: Bnna/ })).toBeVisible()
+  await typeIn(page, 'HSE SPCL NO 9 1.00')
+  await expect(page.getByRole('button', { name: /^Add it: Hse/ })).toBeVisible()
 
   // The item made by a shop counts as an addition.
   await page.getByRole('button', { name: 'Back' }).click()
@@ -89,8 +89,8 @@ test('one person alone scans, finishes and sees the prices', async ({ page }) =>
   await page.goto(summary)
   await expect(page.getByRole('alert')).toHaveText('That was not found.')
   await page.getByRole('link', { name: 'See household items' }).click()
-  await typeIn(page, 'BNNA ORGNC BNCH XL 1.00')
-  await expect(page.getByRole('button', { name: /^Add it: Bnna/ })).toBeVisible()
+  await typeIn(page, 'HSE SPCL NO 9 1.00')
+  await expect(page.getByRole('button', { name: /^Add it: Hse/ })).toBeVisible()
 })
 
 test('a list saved by the published try-out is kept, and can be shopped', async ({ page }) => {
@@ -145,4 +145,62 @@ test('a shop this phone cannot save is refused, and can still be changed', async
   await expect(page.getByRole('alert')).toHaveText('Could not save. This phone may be out of space.')
   await expect(page.getByLabel('Store')).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Scan again' })).toBeEnabled()
+})
+
+/** Cranberry juice and sauce, brought into the household by a first shop. */
+async function withCranberry(page: Page) {
+  await page.goto('./')
+  await typeIn(page, 'Store A\nCranberry juice 1.00\nCranberry sauce 1.00')
+  await page.getByRole('button', { name: 'Add it: Cranberry juice' }).click()
+  await page.getByRole('button', { name: 'Add it: Cranberry sauce' }).click()
+  await finish(page)
+  await page.getByRole('link', { name: 'See household items' }).click()
+}
+
+test('a shortened name finds its item, and an unclear one is a tap away and known from then on', async ({ page }) => {
+  await withCranberry(page)
+  await typeIn(page, 'Store A\nCRAN JCE 3.99\nCRNBRY 2.50')
+  await expect(tile(page, 'Cranberry juice')).toContainText('CRAN JCE')
+  await expect(tile(page, 'Cranberry juice')).toHaveAccessibleName(/on the receipt: CRAN JCE$/)
+  await expect(page.getByText('Is this one of yours?')).toBeVisible()
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expectTapTargets(page)
+    expect(await page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')).toBe(0)
+  }
+  await page.getByRole('button', { name: 'Match CRNBRY to Cranberry sauce', exact: true }).click()
+  await expect(tile(page, 'Cranberry sauce')).toBeFocused()
+  await expect(tile(page, 'Cranberry sauce')).toContainText('CRNBRY')
+  await page.getByRole('button', { name: 'Finish shop' }).click()
+  await expect(page.getByRole('heading', { name: 'You finished a shop' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'See household items' }).click()
+  await typeIn(page, 'Store B\nCRNBRY 2.25')
+  await expect(tile(page, 'Cranberry sauce')).toContainText('$2.25')
+})
+
+test('a match taken off does not return, and a new item is found by its receipt name', async ({ page }) => {
+  await withCranberry(page)
+  await typeIn(page, 'Store A\nCRAN JCE 3.99\nSRDGH LOAF 5.50')
+  await tile(page, 'Cranberry juice').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Take it off' }).click()
+  await expect(tile(page, 'Cranberry juice')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add it: Srdgh loaf' }).click()
+  await expect(tile(page, 'Sourdough loaf')).toContainText('SRDGH LOAF')
+  await tile(page, 'Sourdough loaf').click()
+  await page.getByRole('dialog').getByLabel('Name of the new item').fill('Our bread')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Finish shop' }).click()
+  await expect(page.getByRole('heading', { name: 'You finished a shop' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'See household items' }).click()
+  await typeIn(page, 'Store B\nCRAN JCE 3.99\nSRDGH LOAF 5.25')
+  await expect(tile(page, 'Our bread')).toContainText('$5.25')
+  await expect(tile(page, 'Cranberry juice')).toHaveCount(0)
+  // It is still offered, and the likeliest is first in the whole list too.
+  await page.getByRole('button', { name: 'Match to an item: Cran jce' }).click()
+  await expect(page.getByRole('dialog').getByRole('option')).toContainText(['Choose an item', 'A new item', 'Cranberry juice'])
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: 'Match CRAN JCE to Cranberry juice' }).click()
+  await expect(tile(page, 'Cranberry juice')).toContainText('$3.99')
 })

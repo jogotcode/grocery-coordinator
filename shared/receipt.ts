@@ -2,8 +2,12 @@
  * Reads the text of a US grocery receipt and matches its lines to the household's items.
  * Pure: the text comes from a camera and is often wrong, so anything unsure is left out.
  */
+import { cleanReceiptText, findItems } from './receiptNames.js'
+import { UNITS } from './receiptWords.js'
 import { MAX_QUANTITY } from './rules.js'
 import type { Item } from './types.js'
+
+export { cleanReceiptText }
 
 export interface ReceiptLine { text: string; quantity: number | null; weighed: boolean; cents: number }
 export interface Receipt {
@@ -13,7 +17,17 @@ export interface Receipt {
   /** Of a typed text only: the lines that nothing came of, as they were typed. */
   unused?: string[]
 }
-export interface Match { line: ReceiptLine; itemId: string | null; bought: number }
+export interface Match {
+  line: ReceiptLine
+  itemId: string | null
+  bought: number
+  /** Other receipt names counted into this line. */
+  also?: string[]
+  /** Items that an unmatched line may be, likeliest first. */
+  likely?: string[]
+  /** The match rests on a shortened name, so the receipt's own words are worth a look. */
+  shortened?: true
+}
 
 const MAX_STORE = 60
 const MAX_CENTS = 1_000_000
@@ -30,7 +44,7 @@ const PRICE = new RegExp(
   String.raw`(^|\s)(-\s?)?(\()?(?:\$|S(?=\d))?\s?(-)?(${D}{1,4})\s?[.,]\s?(${D}{2})\)?[.,]?(\s?-)?((?:\s?(?:[A-Za-z]{1,2}(?![A-Za-z])|[*§$]|[058](?!\d))){0,2})$`,
 )
 /** After a number these make it a size, not a price. */
-const UNITS = new Set(['oz', 'lb', 'lbs', 'ct', 'pk', 'ml', 'kg', 'g', 'gm', 'l', 'lt', 'ga', 'gl', 'qt', 'pt', 'in'])
+const SIZE_UNITS = new Set(UNITS)
 
 const digits = (text: string) => text.replace(/[Oo]/g, '0').replace(/[Il]/g, '1').replace(/S/g, '5').replace(/B/g, '8')
 const toCents = (amount: string) => Math.round(Number(digits(amount.replace(/\s/g, '')).replace(',', '.')) * 100)
@@ -43,7 +57,7 @@ function splitPrice(row: string): Priced | null {
   if (!found) return null
   const [, , minus, paren, innerMinus, whole, part, trailing, flags] = found
   if (!/\d/.test(whole! + part!)) return null
-  if (UNITS.has(flags!.trim().split(' ')[0]!.toLowerCase())) return null
+  if (SIZE_UNITS.has(flags!.trim().split(' ')[0]!.toLowerCase())) return null
   const cents = toCents(`${whole}.${part}`)
   const negative = Boolean(minus || paren || innerMinus || trailing)
   return { before: tidy(row.slice(0, found.index)), cents: negative ? -cents : cents }
@@ -122,15 +136,6 @@ function cleanName(raw: string): string {
 
 /** At least a letter and two signs, so that a speck beside a price is not bought. */
 const isName = (name: string) => /[A-Za-z]/.test(name) && name.replace(/[^A-Za-z0-9]/g, '').length >= 2
-
-/** Upper case, without punctuation, product numbers or spare spaces: how a receipt line is remembered. */
-export function cleanReceiptText(text: string): string {
-  return text.normalize('NFKD').replace(/\p{M}/gu, '').toUpperCase()
-    .replace(/[^A-Z0-9%]+/g, ' ')
-    .split(' ')
-    .filter((word) => word && !/^\d{5,}[A-Z]{0,2}$/.test(word))
-    .join(' ')
-}
 
 // ---- Lines that are not items ----
 
@@ -396,165 +401,44 @@ export function parseReceipt(text: string, today: string, { typed = false } = {}
 
 // ---- Matching ----
 
-/** What receipts write for a word. Spaces mean the short form stands for two words. */
-const SHORT: Record<string, string> = {}
-for (const [full, shorts] of Object.entries({
-  apple: 'apl appl', avocado: 'avcdo avcd avoc avo avacado', banana: 'bnna bnnas banan bnn', beef: 'bf', blueberry: 'blubry blueb blbry',
-  boneless: 'bnls bnlss', bread: 'brd', breast: 'brst bst', broccoli: 'broc brocc brocoli', butter: 'btr butr', carrot: 'crt carr',
-  cheese: 'chs chz chse', chicken: 'chkn chk chckn chic', chocolate: 'choc chocl', cleaner: 'clnr clner', coffee: 'coff cof',
-  cracker: 'crkr crkrs', cream: 'crm', cucumber: 'cuc cuke cucum', detergent: 'deterg detrgnt', frozen: 'frz frzn', green: 'grn',
-  ground: 'grnd grd', juice: 'jce juc', large: 'lg lrg lge', laundry: 'lndry laund', lemon: 'lmn', lettuce: 'lett ltc letuce',
-  milk: 'mlk', onion: 'onn onin', 'orange juice': 'oj', orange: 'orng orge', organic: 'org og orgnc organ', paper: 'ppr papr',
-  'peanut butter': 'pb', peanut: 'pnt pnut', potato: 'pot pota potat', sauce: 'sce', small: 'sm sml', medium: 'med md',
-  skinless: 'sknls sknlss', spinach: 'spin spnch', strawberry: 'strwbry strawb strwb', surface: 'srf surf', thigh: 'thgh thghs',
-  tissue: 'tiss tissu', toilet: 'toil', tomato: 'tom toms tomat', towel: 'twl twls towl', trash: 'trsh', bag: 'bg bgs', water: 'wtr',
-  white: 'wht', whole: 'whl', wheat: 'wht wheat', yellow: 'ylw yel', yogurt: 'ygt yog ygrt yoghurt yogrt', pasta: 'psta',
-  cereal: 'crl', sweet: 'swt', fresh: 'frsh', sliced: 'slcd', shredded: 'shrd shred', free: 'fr',
-})) {
-  for (const short of shorts.split(' ')) SHORT[short] ??= full
-}
-SHORT.wht = 'white'
-
 /**
- * Store and maker names: more of them on a receipt line does not make it another thing. Those of
- * more than one word only count whole, so "simply orange" (juice) and "simple syrup" keep theirs.
- * Written as `wordsOf` leaves them, in the singular.
+ * One match for each item, and for each unmatched receipt name, in the order first seen. A line
+ * matched through a shortened name keeps to itself, so that it can be checked and corrected.
+ * A name remembered as null was taken off its match before: it is only offered items.
  */
-const BRANDS = [
-  'gv', 'great value', 'ks', 'kirkland', 'signature', 'sig', 'kro', 'kroger', 'simple truth', 'simply nature', 'gg',
-  'good gather', 'nb', 'publix', 'heb', 'hcf', 'tj', 'trader jo', 'trader joe', 'trader joe s', 'mm', 'market pantry', 'lucerne',
-  'tillamook', 'bounty', 'charmin', 'clorox', 'glad', 'dawn', 'tide', 'gain', 'dole', 'chiquita', 'horizon', 'oroweat',
-  'barilla', 'chobani', 'folger', 'land o lake', 'kraft', 'heinz', 'friendly farm',
-].map((brand) => brand.split(' '))
-
-/** For each word, whether it is part of a store's or maker's name. */
-function brandWords(words: string[]): boolean[] {
-  const branded = words.map(() => false)
-  for (let at = 0; at < words.length; at++) {
-    for (const brand of BRANDS) {
-      if (brand.every((word, i) => words[at + i] === word)) branded.fill(true, at, at + brand.length)
-    }
-  }
-  return branded
-}
-
-/** Extra words that leave a receipt line the same thing to shop for. */
-const DESCRIBES = new Set((
-  'organic fresh large small medium jumbo extra whole raw ripe natural new value pack family size bunch each ' +
-  'reduced fat low lowfat free skim vitamin d grade a aa cage range salted unsalted shredded sliced hass wt'
-).split(' '))
-/** And those that only do so for one kind of thing. */
-const DESCRIBES_ONLY: Record<string, string> = {
-  apple: 'red green gala fuji honeycrisp granny smith pink lady', grape: 'red green seedless', tomato: 'roma vine',
-  potato: 'russet yellow red gold', onion: 'yellow white', carrot: 'baby', spinach: 'baby', egg: 'brown white',
-  bread: 'wheat white',
-}
-const SIZE = /^\d+(?:x\d+)?(?:oz|floz|lbs?|ct|pk|pack|count|gal|ga|l|lt|ltr|ml|kg|g|gm|qt|pt|dz|doz)?$/
-const SIZE_WORDS = new Set([...UNITS, 'gal', 'gallon', 'ltr', 'floz', 'fl', 'dz', 'doz', 'dozen', 'count', 'and', 'the', 'of'])
-
-function singular(word: string): string {
-  if (word.length < 4 || /(?:ss|us|is)$/.test(word)) return word
-  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
-  if (/(?:oes|ches|shes|xes)$/.test(word)) return word.slice(0, -2)
-  return word.endsWith('s') ? word.slice(0, -1) : word
-}
-
-/** The words that say what a thing is. */
-function wordsOf(text: string): string[] {
-  const words = cleanReceiptText(text).toLowerCase()
-    .replace(/\bhalf (?=gal)/g, '')
-    .split(' ')
-    // Numbers and sizes: "12", "16oz", "12x12oz". Percentages are kinds of milk, not sizes.
-    .filter((word) => word && !SIZE.test(word))
-    // A digit read inside a word: "m1lk".
-    .map((word) => /^[a-z]+[015][a-z]+$/.test(word) ? word.replace('0', 'o').replace('1', 'i').replace('5', 's') : word)
-    .flatMap((word) => (SHORT[word] ?? SHORT[singular(word)] ?? word).split(' '))
-    .map(singular)
-    .filter((word) => !SIZE_WORDS.has(word))
-  return words.map((word, index) => word === 'tissue' && words[index - 1] === 'toilet' ? 'paper' : word)
-}
-
-/** Signs the camera takes for one another. */
-const LOOK_ALIKES: [string, string][] = [
-  ['0', 'o'], ['1', 'i'], ['1', 'l'], ['i', 'l'], ['5', 's'], ['8', 'b'], ['6', 'g'], ['2', 'z'],
-  ['rn', 'm'], ['n', 'm'], ['vv', 'w'], ['cl', 'd'],
-]
-
-/** `b` is `a` with one sign, or pair of signs, read for its look-alike. */
-const misread = (a: string, b: string) => LOOK_ALIKES.some(([x, y]) =>
-  [[x, y], [y, x]].some(([from, to]) => {
-    for (let at = a.indexOf(from!); at >= 0; at = a.indexOf(from!, at + 1)) {
-      if (a.slice(0, at) + to + a.slice(at + from!.length) === b) return true
-    }
-    return false
-  }))
-
-/**
- * One letter wrong, missing or added. Shorter words are too often other words (perch and peach,
- * wafer and water), so for them only a look-alike counts.
- */
-function oneOff(a: string, b: string): boolean {
-  if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false
-  if (a.length < 7 || b.length < 7) return misread(a, b)
-  let i = 0
-  while (i < a.length && a[i] === b[i]) i++
-  const [skipA, skipB] = a.length === b.length ? [1, 1] : a.length > b.length ? [1, 0] : [0, 1]
-  return a.slice(i + skipA) === b.slice(i + skipB)
-}
-
-/** How well an item fits a line: more of its words first, then exact spelling. -1: not at all. */
-function score(line: string[], name: string[]): number {
-  const branded = brandWords(name)
-  const own = name.filter((_word, index) => !branded[index])
-  const wanted = own.length ? own : name
-  if (!wanted.length) return -1
-  const ofBrand = brandWords(line)
-  const left = line.map((word, index) => ({ word, brand: ofBrand[index]! }))
-  let exact = 0
-  for (const word of wanted) {
-    let at = left.findIndex((other) => other.word === word)
-    if (at >= 0) exact += 1
-    else at = left.findIndex((other) => oneOff(word, other.word))
-    if (at < 0) return -1
-    left.splice(at, 1)
-  }
-  const allowed = new Set(wanted.flatMap((word) => DESCRIBES_ONLY[word]?.split(' ') ?? []))
-  const same = left.every(({ word, brand }) => brand || DESCRIBES.has(word) || allowed.has(word) || /^\d+%$/.test(word))
-  return same ? wanted.length * 100 + exact : -1
-}
-
-function bestItem(text: string, items: { id: string; words: string[] }[]): string | null {
-  const line = wordsOf(text)
-  let best = -1
-  let id: string | null = null
-  for (const item of items) {
-    const points = score(line, item.words)
-    if (points > best) [best, id] = [points, item.id]
-    else if (points === best) id = null
-  }
-  return best < 0 ? null : id
-}
-
-/** One match for each item, and for each unmatched receipt name, in the order first seen. */
-export function matchReceipt(lines: ReceiptLine[], items: Item[], receiptNames: Record<string, string>): Match[] {
+export function matchReceipt(
+  lines: ReceiptLine[], items: Item[], receiptNames: Record<string, string | null>,
+): Match[] {
   const byId = new Map(items.map((item) => [item.id, item]))
-  const known = items.map((item) => ({ id: item.id, words: wordsOf(item.name) }))
-  const groups = new Map<string, { itemId: string | null; lines: ReceiptLine[] }>()
-  for (const line of lines) {
+  const groups = new Map<string, Pick<Match, 'itemId' | 'likely' | 'shortened'> & { lines: ReceiptLine[] }>()
+  const found = findItems(lines.map((line) => line.text), items)
+  for (const [place, line] of lines.entries()) {
     const key = cleanReceiptText(line.text)
-    const remembered = Object.hasOwn(receiptNames, key) ? receiptNames[key]! : null
-    const itemId = remembered !== null && byId.has(remembered) ? remembered : bestItem(line.text, known)
-    const group = itemId === null ? `name ${key}` : `item ${itemId}`
-    if (!groups.has(group)) groups.set(group, { itemId, lines: [] })
+    const remembered = Object.hasOwn(receiptNames, key) ? receiptNames[key] : undefined
+    let { itemId, likely, shortened } = found[place]!
+    if (remembered === null) [itemId, likely] = [null, itemId === null ? likely : [itemId]]
+    else if (remembered !== undefined && byId.has(remembered)) [itemId, shortened] = [remembered, false]
+    const group = itemId === null ? `name ${key}` : shortened ? `item ${itemId} ${key}` : `item ${itemId}`
+    if (!groups.has(group)) {
+      groups.set(group, {
+        itemId, lines: [],
+        ...(itemId === null && likely.length > 0 && { likely }),
+        ...(itemId !== null && shortened && { shortened: true }),
+      })
+    }
     groups.get(group)!.lines.push(line)
   }
 
-  return [...groups.values()].map(({ itemId, lines: same }) => {
+  const all = [...groups.values()]
+  return all.map(({ lines: same, ...match }) => {
     const [first] = same as [ReceiptLine]
     const counted = same.some((line) => line.quantity !== null)
     const count = same.reduce((sum, line) => sum + (line.quantity ?? 1), 0)
-    const needed = itemId === null ? 0 : byId.get(itemId)!.quantity
-    const bought = !counted && same.length === 1 && first.weighed && needed > 0 ? needed : count
+    const alone = match.itemId !== null && same.length === 1 && all.filter((one) => one.itemId === match.itemId).length === 1
+    const needed = alone ? byId.get(match.itemId!)!.quantity : 0
+    const bought = !counted && first.weighed && needed > 0 ? needed : count
+    const texts = new Map(same.map((line) => [cleanReceiptText(line.text), line.text]))
+    texts.delete(cleanReceiptText(first.text))
     return {
       line: {
         text: first.text,
@@ -562,8 +446,9 @@ export function matchReceipt(lines: ReceiptLine[], items: Item[], receiptNames: 
         weighed: same.some((line) => line.weighed),
         cents: Math.min(MAX_CENTS, same.reduce((sum, line) => sum + line.cents, 0)),
       },
-      itemId,
       bought: Math.min(MAX_QUANTITY, bought),
+      ...match,
+      ...(texts.size > 0 && { also: [...texts.values()] }),
     }
   })
 }

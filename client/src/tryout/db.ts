@@ -45,8 +45,8 @@ export interface StoredRecipe {
   removed: boolean
 }
 export interface StoredRecipePhoto { recipeId: number; version: number; url: string }
-/** How a receipt line was matched by hand. */
-export interface StoredReceiptName { text: string; itemId: string }
+/** How a receipt line was matched by hand; null for a match that was taken off. */
+export interface StoredReceiptName { text: string; itemId: string | null }
 
 const SAMPLE: [string, [string, number][]][] = [
   ['Fruit', [['Bananas', 6], ['Avocados', 3], ['Lemons', 4]]],

@@ -8,8 +8,8 @@ export interface ListData {
   sections: Section[]
   items: Item[]
   news: ShopNews | null
-  /** Cleaned receipt text -> item id. */
-  receiptNames: Record<string, string>
+  /** Cleaned receipt text -> item id; null: its match was taken off, so it is matched only by hand. */
+  receiptNames: Record<string, string | null>
 }
 
 export interface Purchase { id: string; store: string; boughtOn: string /* YYYY-MM-DD */; quantity: number; unitCents: number }

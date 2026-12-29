@@ -81,13 +81,15 @@ CREATE TABLE IF NOT EXISTS purchases (
 CREATE INDEX IF NOT EXISTS purchases_item ON purchases (item_id);
 CREATE INDEX IF NOT EXISTS purchases_shop ON purchases (shop_id);
 
--- How a person matched a receipt line by hand.
+-- How a person matched a receipt line by hand. Without an item, a match that was taken off:
+-- the text is not matched by itself.
 CREATE TABLE IF NOT EXISTS receipt_names (
   household_id uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
   text text NOT NULL,
-  item_id uuid NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+  item_id uuid REFERENCES items (id) ON DELETE CASCADE,
   PRIMARY KEY (household_id, text)
 );
+ALTER TABLE receipt_names ALTER COLUMN item_id DROP NOT NULL;
 CREATE INDEX IF NOT EXISTS receipt_names_item ON receipt_names (item_id);
 
 -- Each person has seen every shop up to this time.
