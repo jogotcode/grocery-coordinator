@@ -11,7 +11,8 @@ const UNREADABLE = 'That picture could not be read. Try another photo.'
 const NOT_STARTED = 'The receipt reader could not start. Check your connection and try again.'
 const STOPPED = 'Reading the receipt did not work. Close other apps and try again.'
 const CANNOT = 'This browser cannot read receipts. Type the lines in instead.'
-const NO_WORDS = 'No words could be read. Lay the receipt flat in good light and take the photo again.'
+/** For a photo with no words at all, and for one with words but no prices. */
+export const NO_PRICES = 'No prices could be read. Try again in better light with the whole receipt flat, or type it in.'
 /** Silence this long means the reader is not coming back, even on a slow connection. */
 const PATIENCE_MS = 120_000
 
@@ -200,13 +201,13 @@ export async function readReceiptPhoto(
       // Read the right way up: there is no need to turn it.
       if (!turn && !mayBeTurned(length, data.confidence)) break
     }
-    if (!best.lines) throw new Error(NO_WORDS)
+    if (!best.lines) throw new Error(NO_PRICES)
     report(1)
     return best.text
   } catch (err) {
     if (signal?.aborted) throw signal.reason
     // The library's own errors are not sentences for people.
-    const ours = err instanceof Error && [NO_WORDS, NOT_STARTED, STOPPED, UNREADABLE].includes(err.message)
+    const ours = err instanceof Error && [NO_PRICES, NOT_STARTED, STOPPED, UNREADABLE].includes(err.message)
     throw ours ? err : new Error(failure)
   } finally {
     clearTimeout(timer)

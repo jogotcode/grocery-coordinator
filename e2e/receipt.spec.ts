@@ -242,3 +242,30 @@ test('signing out forgets the draft', async ({ page }) => {
   await tab(page, 'Scan').click()
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeVisible()
 })
+
+test('Enter in the store or the date only leaves the field', async ({ page }) => {
+  await household(page)
+  const bodies = sent(page)
+  await typeIn(page, RECEIPT)
+  // The heading takes the place of the typing that had the focus.
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  for (const label of ['Store', 'Date']) {
+    const field = page.getByLabel(label)
+    await field.focus()
+    await field.press('Enter')
+    await expect(field).not.toBeFocused()
+  }
+  // Long enough for a request to have gone.
+  await page.waitForTimeout(500)
+  expect(bodies).toEqual([])
+  await expect(page).toHaveURL('/scan')
+})
+
+test('the summary takes the focus, and fits at 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await household(page)
+  await typeIn(page, RECEIPT)
+  await finish(page).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'You finished a shop' })).toBeFocused()
+  expect(await page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')).toBe(0)
+})

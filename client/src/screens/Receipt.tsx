@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { ITEM_NAME, nameMessage, STORE_NAME } from '../../../shared/rules.js'
 import type { Item } from '../../../shared/types.js'
@@ -30,6 +30,9 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
 
   // A shop that was sent is shown as it was then, whatever has happened to the list since.
   const rows = items && !sent ? unmatch(draft, items).rows : draft.rows
+  // It takes the place of the typing or the reading, and of what had the focus there.
+  useEffect(() => page.current?.querySelector('h1')?.focus({ preventScroll: true }), [])
+
   const itemOf = (row: Row): Item | undefined => {
     const now = items?.find((item) => item.id === row.itemId)
     if (!sent) return now
@@ -66,6 +69,13 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
     focusRow(row.key)
   }
 
+  /** "Enter" or "Go" in a field only leaves it: a shop is finished by its button alone. */
+  function leave(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return
+    event.preventDefault()
+    event.target.blur()
+  }
+
   async function send() {
     await scan.finish(items ?? [])
     // Also after a failure: an item may be gone.
@@ -88,10 +98,10 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
         <form noValidate onSubmit={finish}>
           {/* Nothing of what was sent can be changed. */}
           <fieldset className="locking" disabled={sent !== null}>
-            <div className="receipt-where">
-              <Field label="Store" maxLength={STORE_NAME.max} autoComplete="off" value={draft.store}
+            <div className="receipt-where" onKeyDown={leave}>
+              <Field label="Store" maxLength={STORE_NAME.max} autoComplete="off" enterKeyHint="done" value={draft.store}
                 onChange={(e) => scan.change((now) => ({ ...now, store: e.target.value }))} />
-              <Field label="Date" type="date" max={localDay()} value={draft.boughtOn}
+              <Field label="Date" type="date" enterKeyHint="done" max={localDay()} value={draft.boughtOn}
                 onChange={(e) => scan.change((now) => ({ ...now, boughtOn: e.target.value }))} />
             </div>
             <p className="count">

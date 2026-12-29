@@ -435,6 +435,7 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 @media (max-width: 359px) {
   :root { --gap: 4px; --inset: 16px; }
   .shell-tiles main { padding-inline: 8px; }
+  .shop-head { margin-inline: -8px; }
   .box { padding: 6px; }
 }
 

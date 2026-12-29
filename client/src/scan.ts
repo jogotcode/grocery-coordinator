@@ -9,10 +9,8 @@ import { localDay } from './days.js'
 import { draftFrom, shopBody, type Draft } from './draft.js'
 import { keep, kept, sendLocked } from './kept.js'
 import { newId } from './queue.js'
-import { readReceiptPhoto } from './receiptPhoto.js'
+import { NO_PRICES, readReceiptPhoto } from './receiptPhoto.js'
 
-const NO_PRICES = 'No prices could be read. Lay the receipt flat in good light and take the photo again, '
-  + 'or type the lines in.'
 const NO_TYPED_PRICES = 'No lines with a price were found. Write each one like: Milk 3.59'
 
 /** A shop as it was sent, until the server is known to have saved or refused it. */

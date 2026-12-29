@@ -37,7 +37,7 @@ test('a photo with no words gets a sentence and ways on', async ({ page }) => {
   await page.goto('/scan')
   await page.locator('input[type=file]:not([capture])').setInputFiles(await blank(page))
   await expect(page.getByRole('alert')).toHaveText(
-    'No words could be read. Lay the receipt flat in good light and take the photo again.', { timeout: 30_000 })
+    'No prices could be read. Try again in better light with the whole receipt flat, or type it in.', { timeout: 30_000 })
   for (const name of ['Take photo', 'Upload a photo instead', 'Type it in instead']) {
     await expect(page.getByRole('button', { name })).toBeEnabled()
   }
@@ -71,6 +71,7 @@ for (const degrees of [90, 180, 270]) {
     await page.locator('input[type=file]:not([capture])').setInputFiles(await turned(page, degrees))
     await expect(page.getByRole('heading', { level: 1, name: 'Check your receipt' })).toBeVisible({ timeout: 90_000 })
     await expect(page.getByLabel('Store')).toHaveValue('ALDI')
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   })
 }
 
