@@ -74,3 +74,27 @@ test('closing the banner marks the shop seen, and nothing else does', async ({ p
   await expect(banner(page)).toHaveCount(0)
   await b.context.close()
 })
+
+test('the news is kept until its summary has loaded', async ({ page, browser }) => {
+  const b = await household(page, browser)
+  await shop(b.page)
+  await expect(banner(page)).toBeVisible({ timeout: 5000 })
+  let seen = 0
+  page.on('request', (request) => { if (request.url().endsWith('/seen')) seen++ })
+  await page.route(/\/api\/shops\/[^/]+$/, (route) => route.abort())
+  await banner(page).getByRole('link', { name: 'See' }).click()
+  await expect(page.getByRole('alert')).toContainText('Could not reach the server.')
+  await page.getByRole('link', { name: 'See household items' }).click()
+  await expect(banner(page)).toBeVisible()
+  await page.reload()
+  await expect(banner(page)).toBeVisible()
+  expect(seen).toBe(0)
+
+  await page.unroute(/\/api\/shops\/[^/]+$/)
+  await banner(page).getByRole('link', { name: 'See' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Jordan finished a shop' })).toBeFocused()
+  await page.getByRole('link', { name: 'See household items' }).click()
+  await expect(banner(page)).toHaveCount(0)
+  expect(seen).toBe(1)
+  await b.context.close()
+})

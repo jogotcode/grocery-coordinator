@@ -6,7 +6,7 @@ import { IconButton } from '../ui.js'
 export const newsSentence = ({ got, needed }: ShopNews) =>
   `${got} ${got === 1 ? 'item' : 'items'} bought, ${needed} still needed`
 
-/** Someone else finished a shop: on the main screens until it is opened or closed. */
+/** Someone else finished a shop: on the main screens until it has been read or is closed. */
 export function News() {
   const { data, seen } = useList()
   const news = data?.news
@@ -17,7 +17,8 @@ export function News() {
         <div className="news-title">{news.byName} finished a shop</div>
         <div>{newsSentence(news)}</div>
       </div>
-      <Link className="news-see" to={`/shop/${news.id}`} onClick={() => seen(news.id)}>See</Link>
+      {/* The summary marks it seen, once it has loaded. */}
+      <Link className="news-see" to={`/shop/${news.id}`}>See</Link>
       <IconButton label="Close" icon="close" className="news-close" onClick={() => {
         seen(news.id)
         // What had the focus is gone with the banner.

@@ -50,6 +50,7 @@ const unavailable = () => new ApiError(
   'no_storage', 0,
 )
 const inTheWay = () => new ApiError('Close the other tabs of the try-out, then reload this one.', 'blocked', 0)
+const outOfDate = () => new ApiError('This page is out of date. Reload this page.', 'outdated', 0)
 const notSaved = () => new ApiError('Could not save. This phone may be out of space.', 'storage', 0)
 
 /** A request's result. Only for use inside a transaction, which stays open while these are awaited. */
@@ -100,6 +101,8 @@ export async function reset(tx: IDBTransaction) {
 }
 
 let opened: Promise<IDBDatabase> | null = null
+/** An old tab holds the database, and the one request to open it is still waiting. */
+let blocked = false
 
 function open(): Promise<IDBDatabase> {
   opened ??= new Promise<IDBDatabase>((done, fail) => {
@@ -121,9 +124,17 @@ function open(): Promise<IDBDatabase> {
       db.createObjectStore('purchases', { keyPath: 'id', autoIncrement: true })
       db.createObjectStore('receiptNames', { keyPath: 'text' })
     }
-    // A tab still on the version before holds the database until it is closed.
-    request.onblocked = () => fail(inTheWay())
+    // A tab still on the version before holds the database until it is closed. A second request
+    // would only queue behind this one and never be heard of, so this one answers until then.
+    request.onblocked = () => {
+      blocked = true
+      fail(inTheWay())
+    }
     request.onsuccess = () => {
+      if (blocked) {
+        blocked = false
+        opened = Promise.resolve(request.result)
+      }
       // A phone can drop the connection of a page left in the background.
       request.result.onclose = () => { opened = null }
       // Makes way for the next version, opened in another tab.
@@ -133,9 +144,13 @@ function open(): Promise<IDBDatabase> {
       }
       done(request.result)
     }
-    request.onerror = () => fail(request.error)
+    // Another tab, or a newer copy of this page, has saved in a newer form.
+    request.onerror = () => {
+      blocked = false
+      fail(request.error?.name === 'VersionError' ? outOfDate() : request.error)
+    }
   }).catch((err) => {
-    opened = null
+    if (!blocked) opened = null
     throw err instanceof ApiError ? err : unavailable()
   })
   return opened
