@@ -46,19 +46,20 @@ test('a photo with no words gets a sentence and ways on', async ({ page }) => {
 /** The try-out's made-up receipt, turned this many degrees clockwise. */
 const turned = async (page: Page, degrees: number) => {
   const jpeg = await readFile(new URL('../e2e-tryout/receipt.jpg', import.meta.url))
-  const url = await page.evaluate(async ({ data, degrees }) => {
+  const [width, height] = degrees % 180 ? ['image.height', 'image.width'] : ['image.width', 'image.height']
+  const url = await page.evaluate(`(async () => {
     const image = new Image()
-    image.src = data
+    image.src = 'data:image/jpeg;base64,${jpeg.toString('base64')}'
     await image.decode()
     const canvas = document.createElement('canvas')
-    canvas.width = degrees % 180 ? image.height : image.width
-    canvas.height = degrees % 180 ? image.width : image.height
-    const ctx = canvas.getContext('2d')!
+    canvas.width = ${width}
+    canvas.height = ${height}
+    const ctx = canvas.getContext('2d')
     ctx.translate(canvas.width / 2, canvas.height / 2)
-    ctx.rotate(degrees * Math.PI / 180)
+    ctx.rotate(${degrees} * Math.PI / 180)
     ctx.drawImage(image, -image.width / 2, -image.height / 2)
     return canvas.toDataURL('image/jpeg', 0.9)
-  }, { data: `data:image/jpeg;base64,${jpeg.toString('base64')}`, degrees })
+  })()`) as string
   return { name: 'turned.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(url.split(',')[1]!, 'base64') }
 }
 
