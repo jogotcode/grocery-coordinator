@@ -4,6 +4,7 @@ import { NewsAnnouncer } from './components/NewsAnnouncer.js'
 import { pendingInvitePath } from './invite.js'
 import { sessionWasLost, useSession } from './session.js'
 import { AddItem } from './screens/AddItem.js'
+import { EditRecipe } from './screens/EditRecipe.js'
 import { Item } from './screens/Item.js'
 import { Items } from './screens/Items.js'
 import { Join } from './screens/Join.js'
@@ -58,7 +59,9 @@ export function App() {
         <Route path="/scan" element={member(<Scan />)} />
         <Route path="/shop/:id" element={member(<Shop />)} />
         <Route path="/recipes" element={member(<Recipes />)} />
+        <Route path="/recipes/new" element={member(<EditRecipe />)} />
         <Route path="/recipes/:id" element={member(<Recipe />)} />
+        <Route path="/recipes/:id/edit" element={member(<EditRecipe />)} />
         <Route path="/members" element={member(<Members />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

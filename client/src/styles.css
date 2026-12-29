@@ -451,6 +451,15 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .card-note { margin-top: 4px; color: #5A5F66; font-size: 13px; }
 .empty-text { max-width: 280px; text-align: center; }
 
+/* Writing a recipe */
+.add .add-picture .pair { height: 100%; }
+.ingredient-fields { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 8px; }
+.add .add-group .add-another { margin-top: 12px; }
+.add .add-group .ingredients { margin-top: 20px; }
+.instructions { margin-top: 24px; }
+.instructions p { color: #5A5F66; font-size: 14px; }
+.discard { display: block; margin: 8px auto 0; }
+
 /* One recipe */
 .recipe { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; }
 .recipe-top { display: flex; flex-direction: column; margin: -24px -12px 22px; padding: 24px 20px 18px; background: #F0F1F3; }

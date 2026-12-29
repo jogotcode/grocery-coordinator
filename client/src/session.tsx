@@ -3,6 +3,7 @@ import type { Me } from '../../shared/types.js'
 import { api, ApiError, onSignedOut } from './api.js'
 import { forgetInvite } from './invite.js'
 import { addingFor } from './adding.js'
+import { draftsFor } from './drafts.js'
 import { forgetKept } from './kept.js'
 import { listFor } from './list.js'
 import { queueFor, queueOwner } from './queue.js'
@@ -84,6 +85,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     queueFor(owner)
     scanFor(owner)
     addingFor(owner)
+    draftsFor(owner)
     // The store of a new owner is made by the screen that shows it.
     if (!owner) {
       listFor(null, () => {})

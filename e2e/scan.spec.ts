@@ -17,9 +17,9 @@ const blank = async (page: Page) => {
   return { name: 'blank.png', mimeType: 'image/png', buffer: Buffer.from(url.split(',')[1]!, 'base64') }
 }
 
-test('the Scan tab sits between Items and Members and says the photo stays here', async ({ page }) => {
+test('the Scan tab sits after Items and says the photo stays here', async ({ page }) => {
   await startHousehold(page)
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Items', 'Scan', 'Members'])
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Items', 'Scan', 'Recipes', 'Members'])
   await scanTab(page).click()
   await expect(page).toHaveURL('/scan')
   await expect(page.getByRole('heading', { level: 1, name: 'Scan your receipt' })).toBeVisible()
