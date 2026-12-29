@@ -2,8 +2,10 @@
  * Reads the words on a photo of a receipt, on this device. The reader (tesseract.js) and its files
  * come from the app itself, and only when first asked for. The photo is not sent or kept.
  */
+import { parseReceipt } from '../../shared/receipt.js'
+import { localDay } from './days.js'
 import { OCR_DIR } from './ocrFiles.js'
-import { cleanPixels, textSize } from './receiptImage.js'
+import { cleanPixels, mayBeTurned, textSize } from './receiptImage.js'
 
 const UNREADABLE = 'That picture could not be read. Try another photo.'
 const NOT_STARTED = 'The receipt reader could not start. Check your connection and try again.'
@@ -50,11 +52,13 @@ function fitReceipt(picture: HTMLCanvasElement, paper: ReturnType<typeof cleanPi
   return canvas
 }
 
-/** Upright, sized for text, grey, with the light evened out. */
-async function prepare(photo: Blob): Promise<Blob> {
+/** Turned this many degrees clockwise, sized for text, grey, with the light evened out. */
+async function prepare(photo: Blob, turn: number): Promise<Blob> {
   try {
     const picture = await decode(photo)
-    const { width, height } = textSize(picture.width, picture.height)
+    const sideways = turn % 180 !== 0
+    const { width, height } = textSize(
+      sideways ? picture.height : picture.width, sideways ? picture.width : picture.height)
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
@@ -62,7 +66,10 @@ async function prepare(photo: Blob): Promise<Blob> {
     context.fillStyle = '#FFFFFF'
     context.fillRect(0, 0, width, height)
     context.imageSmoothingQuality = 'high'
-    context.drawImage(picture, 0, 0, width, height)
+    const [across, down] = sideways ? [height, width] : [width, height]
+    context.translate(width / 2, height / 2)
+    context.rotate(turn * Math.PI / 180)
+    context.drawImage(picture, -across / 2, -down / 2, across, down)
     if ('close' in picture) picture.close()
     const pixels = context.getImageData(0, 0, width, height)
     const paper = cleanPixels(pixels.data, width, height)
@@ -84,8 +91,15 @@ const STAGES: Record<string, [from: number, share: number]> = {
   'initializing tesseract': [0.15, 0.05],
   'loading language traineddata': [0.2, 0.1],
   'initializing api': [0.3, 0.05],
-  'recognizing text': [0.35, 0.65],
 }
+
+/**
+ * The turns tried, in order, and each reading's part of the progress. The first is all that most
+ * photos need; the rest are for one taken sideways or upside down, which reads as nonsense.
+ */
+const TURNS: [turn: number, from: number, share: number][] = [
+  [0, 0.35, 0.4], [90, 0.75, 0.08], [270, 0.83, 0.08], [180, 0.91, 0.08],
+]
 
 /**
  * `createWorker` hands the worker over only once it has loaded, and never does if loading fails.
@@ -120,7 +134,7 @@ export async function readReceiptPhoto(
     if (fraction > furthest && !signal?.aborted) onProgress(furthest = Math.min(1, fraction))
   }
 
-  const picture = await prepare(photo)
+  const upright = await prepare(photo, 0)
   signal?.throwIfAborted()
 
   /** Rejects when the person gives up, or the reader fails or falls silent. */
@@ -137,6 +151,8 @@ export async function readReceiptPhoto(
   }
 
   let end = () => {}
+  /** The part of the progress that the reading under way fills. */
+  let [, from, share] = TURNS[0]!
   try {
     wait()
     const { default: tesseract } = await Promise.race([import('tesseract.js'), failed])
@@ -152,7 +168,7 @@ export async function readReceiptPhoto(
       cachePath: 'grocery-coordinator',
       logger: ({ status, progress }) => {
         wait()
-        const stage = STAGES[status]
+        const stage = status === 'recognizing text' ? [from, share] as const : STAGES[status]
         if (stage) report(stage[0] + stage[1] * progress)
       },
       errorHandler: () => fail(new Error(failure)),
@@ -170,15 +186,27 @@ export async function readReceiptPhoto(
       reader.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SINGLE_BLOCK, preserve_interword_spaces: '1' }),
       failed,
     ])
-    const { data } = await Promise.race([reader.recognize(picture, { rotateAuto: true }), failed])
-    signal?.throwIfAborted()
-    if (!/[A-Za-z0-9]{2}/.test(data.text)) throw new Error(NO_WORDS)
+    let best = { text: '', lines: 0 }
+    for (const [turn, start, part] of TURNS) {
+      from = start
+      share = part
+      wait()
+      const picture = turn ? await Promise.race([prepare(photo, turn), failed]) : upright
+      signal?.throwIfAborted()
+      const { data } = await Promise.race([reader.recognize(picture, { rotateAuto: true }), failed])
+      signal?.throwIfAborted()
+      const { length } = parseReceipt(data.text, localDay()).lines
+      if (length > best.lines) best = { text: data.text, lines: length }
+      // Read the right way up: there is no need to turn it.
+      if (!turn && !mayBeTurned(length, data.confidence)) break
+    }
+    if (!best.lines) throw new Error(NO_WORDS)
     report(1)
-    return data.text
+    return best.text
   } catch (err) {
     if (signal?.aborted) throw signal.reason
     // The library's own errors are not sentences for people.
-    const ours = err instanceof Error && [NO_WORDS, NOT_STARTED, STOPPED].includes(err.message)
+    const ours = err instanceof Error && [NO_WORDS, NOT_STARTED, STOPPED, UNREADABLE].includes(err.message)
     throw ours ? err : new Error(failure)
   } finally {
     clearTimeout(timer)

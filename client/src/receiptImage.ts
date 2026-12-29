@@ -198,3 +198,9 @@ export function cleanPixels(rgba: Uint8ClampedArray, width: number, height: numb
   const bottom = Math.min(height, (Math.floor(squares.at(-1)! / columns) + 1) * cell)
   return { left, top, width: right - left, height: bottom - top }
 }
+
+/** Sideways and upside-down print reads with less confidence than this, out of 100. */
+const UNSURE = 50
+
+/** Whether a reading is so poor that the receipt may not have been the right way up. */
+export const mayBeTurned = (pricedLines: number, confidence: number) => !pricedLines || confidence < UNSURE

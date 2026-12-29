@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanPixels, textSize } from './receiptImage.js'
+import { cleanPixels, textSize, mayBeTurned } from './receiptImage.js'
 
 describe('textSize', () => {
   it('shrinks a camera photo and enlarges a small one, keeping its shape', () => {
@@ -52,5 +52,15 @@ describe('cleanPixels', () => {
     expect(paper.left + paper.width).toBeGreaterThanOrEqual(297)
     expect(paper.left + paper.width).toBeLessThanOrEqual(336)
     expect(paper.top + paper.height).toBeGreaterThanOrEqual(179)
+  })
+})
+
+describe('mayBeTurned', () => {
+  it('tries other turns when no price was read, or the reader was unsure of what it read', () => {
+    expect(mayBeTurned(0, 81)).toBe(true)
+    // A sideways receipt: nonsense, with one line that happens to end like a price.
+    expect(mayBeTurned(1, 30)).toBe(true)
+    expect(mayBeTurned(1, 54)).toBe(false)
+    expect(mayBeTurned(6, 81)).toBe(false)
   })
 })
