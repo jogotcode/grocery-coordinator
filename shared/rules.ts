@@ -30,3 +30,17 @@ export const BATCH_QUANTITY_MESSAGE = 'Each quantity must be a whole number from
 export const REQUEST_ID_MESSAGE = 'That request could not be read.'
 /** How many past additions the list of frequent ones can draw from. */
 export const ADDITIONS_LIMIT = 30
+
+export const RECIPE_NAME = { label: 'The recipe name', max: 80 }
+export const MAX_INGREDIENTS = 50
+export const MAX_AMOUNT = 20
+export const MAX_STEPS = 50
+export const MAX_STEP = 500
+export const MAX_RECIPES = 200
+export const INGREDIENTS_MESSAGE = `A recipe needs 1 to ${MAX_INGREDIENTS} ingredients.`
+export const AMOUNT_MESSAGE = `An amount can be up to ${MAX_AMOUNT} characters.`
+export const STEPS_MESSAGE = `A recipe can have up to ${MAX_STEPS} steps.`
+export const STEP_MESSAGE = `Each step must be 1 to ${MAX_STEP} characters.`
+export const RECIPES_FULL_MESSAGE = `A household can have up to ${MAX_RECIPES} recipes. Remove one first.`
+export const RECIPE_CHANGED_MESSAGE = 'Someone else changed this recipe while you were editing it.'
+export const RECIPE_REMOVED_MESSAGE = 'This recipe was removed.'
