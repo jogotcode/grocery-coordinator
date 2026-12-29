@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkBatch, checkDelta, checkName, checkQuantity, clampQuantity } from './rules.js'
+import { checkBatch, checkDelta, checkName, checkQuantity, checkShop, clampQuantity } from './rules.js'
 
 // Only what the screens keep the browser tests from reaching.
 describe('try-out storage rules', () => {
@@ -42,5 +42,45 @@ describe('the try-out\'s "add these items" request', () => {
         .toThrow('Each quantity must be a whole number from 1 to 999.')
     }
     expect(() => checkBatch({ requestId: 'soon', items: [entry] })).toThrow('That request could not be read.')
+  })
+})
+
+describe('the try-out\'s "finish shop" request', () => {
+  const requestId = '00000000-0000-4000-8000-000000000000'
+  const line = { itemId: '1', bought: 2, cents: 301 }
+  const body = (over: object = {}) =>
+    ({ requestId, store: ' Store A ', boughtOn: '2026-01-05', lines: [line], added: [], ...over })
+
+  it('is read as the server reads it', () => {
+    expect(checkShop(body({
+      lines: [{ ...line, receiptText: ' gv whl.mlk 007874235186 ' }],
+      added: [{ name: ' Ice ', bought: 1, cents: 0, receiptText: 'ice 7lb.' }], rejected: ['mlk', ' '],
+    }))).toEqual({
+      requestId, store: 'Store A', boughtOn: '2026-01-05',
+      lines: [{ ...line, receiptText: 'GV WHL MLK' }], added: [{ name: 'Ice', bought: 1, cents: 0, receiptText: 'ICE 7LB' }], rejected: ['MLK', ''],
+    })
+  })
+
+  it('refuses what the server refuses, with its sentences', () => {
+    const bad: [object, string][] = [
+      [{ requestId: 'one' }, 'That request could not be read.'],
+      [{ store: ' ' }, 'The store name must be 1 to 60 characters.'],
+      [{ boughtOn: '2026-02-30' }, 'Enter the date of the shop. It cannot be in the future.'],
+      [{ boughtOn: '2999-01-01' }, 'Enter the date of the shop. It cannot be in the future.'],
+      [{ boughtOn: '0026-01-05' }, 'Enter a date from the year 2000 on.'],
+      [{ boughtOn: '1999-12-31' }, 'Enter a date from the year 2000 on.'],
+      [{ lines: [] }, 'A shop must have 1 to 200 lines.'],
+      [{ lines: Array(201).fill(line) }, 'A shop must have 1 to 200 lines.'],
+      [{ lines: [{ ...line, bought: 0 }] }, 'The number bought must be a whole number from 1 to 999.'],
+      [{ lines: [{ ...line, cents: 1_000_001 }] }, 'A price must be from 0 to 10,000.00.'],
+      [{ lines: [{ ...line, cents: 1.5 }] }, 'A price must be from 0 to 10,000.00.'],
+      [{ lines: [{ ...line, receiptText: 'a'.repeat(121) }] }, 'A receipt line must be at most 120 characters.'],
+      [{ added: [{ name: 'Ice', bought: 1, cents: 1, receiptText: 'a'.repeat(121) }] }, 'A receipt line must be at most 120 characters.'],
+      [{ rejected: ['a'.repeat(121)] }, 'A receipt line must be at most 120 characters.'],
+      [{ rejected: Array(201).fill('a') }, 'A shop must have 1 to 200 lines.'],
+      [{ added: [{ name: ' ', bought: 1, cents: 1 }] }, 'The item name must be 1 to 80 characters.'],
+    ]
+    for (const [over, message] of bad) expect(() => checkShop(body(over)), message).toThrow(message)
+    expect(() => checkShop(null)).toThrow('Check the receipt and try again.')
   })
 })

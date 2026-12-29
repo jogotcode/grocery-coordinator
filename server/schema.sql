@@ -51,6 +51,55 @@ CREATE TABLE IF NOT EXISTS item_photos (
   version integer NOT NULL DEFAULT 1
 );
 
+-- A finished shop is a snapshot: its names and numbers are copied, not looked up.
+-- `got` and `needed` hold [{itemId, name, quantity, bought}].
+CREATE TABLE IF NOT EXISTS shops (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  household_id uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+  request_id uuid NOT NULL,
+  -- Not a reference: the shop stays when the shopper leaves.
+  user_id uuid NOT NULL,
+  by_name text NOT NULL,
+  store text NOT NULL,
+  bought_on date NOT NULL,
+  got jsonb NOT NULL,
+  needed jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- A request sent twice counts once. The same id in another household is another request.
+CREATE UNIQUE INDEX IF NOT EXISTS shops_request ON shops (household_id, request_id);
+CREATE INDEX IF NOT EXISTS shops_newest ON shops (household_id, created_at);
+
+CREATE TABLE IF NOT EXISTS purchases (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  shop_id uuid NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  item_id uuid NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+  quantity integer NOT NULL CHECK (quantity > 0),
+  -- For all of `quantity` together.
+  cents integer NOT NULL CHECK (cents >= 0)
+);
+CREATE INDEX IF NOT EXISTS purchases_item ON purchases (item_id);
+CREATE INDEX IF NOT EXISTS purchases_shop ON purchases (shop_id);
+
+-- How a person matched a receipt line by hand. Without an item, a match that was taken off:
+-- the text is not matched by itself.
+CREATE TABLE IF NOT EXISTS receipt_names (
+  household_id uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+  text text NOT NULL,
+  item_id uuid REFERENCES items (id) ON DELETE CASCADE,
+  PRIMARY KEY (household_id, text)
+);
+ALTER TABLE receipt_names ALTER COLUMN item_id DROP NOT NULL;
+CREATE INDEX IF NOT EXISTS receipt_names_item ON receipt_names (item_id);
+
+-- Each person has seen every shop up to this time.
+CREATE TABLE IF NOT EXISTS shop_seen (
+  user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  household_id uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+  seen_until timestamptz NOT NULL,
+  PRIMARY KEY (user_id, household_id)
+);
+
 -- What a household has added, by cleaned name, whether or not the item is still there.
 CREATE TABLE IF NOT EXISTS additions (
   household_id uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,

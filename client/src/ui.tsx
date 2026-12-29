@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { News } from './components/News.js'
 import type { Problem } from './list.js'
 import { useSession } from './session.js'
 
@@ -13,7 +14,7 @@ export function Button({ variant = 'primary', className = '', type = 'button', .
   return <button type={type} className={`${buttonClass(variant)} ${className}`} {...props} />
 }
 
-const ICONS = { plus: 'M4 10 H16 M10 4 V16', minus: 'M4 10 H16', back: 'M12.5 4 L6.5 10 L12.5 16', forward: 'M7.5 4 L13.5 10 L7.5 16' }
+const ICONS = { plus: 'M4 10 H16 M10 4 V16', minus: 'M4 10 H16', back: 'M12.5 4 L6.5 10 L12.5 16', forward: 'M7.5 4 L13.5 10 L7.5 16', close: 'M5 5 L15 15 M15 5 L5 15' }
 
 export function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
@@ -84,7 +85,7 @@ export function useBack() {
  * `problem` stays in view above the tabs, however far the list is scrolled.
  */
 export function Shell({ active, focused = false, tiles = false, problem, children }: {
-  active: 'items' | 'members'
+  active: 'items' | 'scan' | 'members'
   focused?: boolean
   /** A screen of item tiles, which takes narrower margins on a phone. */
   tiles?: boolean
@@ -104,9 +105,11 @@ export function Shell({ active, focused = false, tiles = false, problem, childre
       <nav aria-label="Main">
         <div className="shell-title">{me?.household?.name}</div>
         {tab('items', '/', 'Items')}
+        {tab('scan', '/scan', 'Scan')}
         {tab('members', '/members', 'Members')}
       </nav>
       <main>
+        {!focused && <News />}
         {children}
         {/* The key makes a screen reader say the same sentence again when it happens again. */}
         {problem && <p key={problem.at} className="problem" role="alert">{problem.text}</p>}

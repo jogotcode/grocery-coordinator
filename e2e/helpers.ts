@@ -52,3 +52,5 @@ export async function expectTapTargets(page: Page) {
     expect(Math.min(box.width, box.height), await target.evaluate((el) => el.outerHTML)).toBeGreaterThanOrEqual(44)
   }
 }
+
+export const UNCONFIRMED = 'We couldn’t confirm that this was saved. Check your connection, then try again.'

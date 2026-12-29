@@ -11,9 +11,10 @@ import { PhotoButton } from '../components/PhotoButton.js'
 import { showLastPage } from '../components/SectionGrid.js'
 import { SectionPicker, type SectionChoice } from '../components/SectionPicker.js'
 import { Stepper } from '../components/Stepper.js'
+import { Unconfirmed } from '../components/Unconfirmed.js'
 import { useList } from '../list.js'
 import { ItemPicture, useBlobUrl } from '../pictures.js'
-import { queueFor, queueOwner, withEntry, type Queued } from '../queue.js'
+import { queueFor, queueOwner, withEntry, type Queued, type Sent } from '../queue.js'
 import { useSession } from '../session.js'
 import { Button, ErrorText, Field, Heading, Icon, IconButton, Shell, useAction, useBack } from '../ui.js'
 
@@ -33,7 +34,9 @@ export function AddItem() {
   const queueing = useAction()
   const reading = useAction()
   const [queue] = useState(() => queueFor(queueOwner(me!.user.id, me!.household!.id)))
-  const queued = useSyncExternalStore(queue.subscribe, queue.entries)
+  const { entries: queued, sent, sending, error: refusal, done } = useSyncExternalStore(queue.subscribe, queue.snapshot)
+  const [leaving, setLeaving] = useState(false)
+  const here = useRef(true)
   const [name, setName] = useState('')
   const [quantity, setQuantity] = useState(1)
   const [choice, setChoice] = useState<SectionChoice>({ selected: params.get('section'), newName: '' })
@@ -69,7 +72,8 @@ export function AddItem() {
   /** A filled-in form that was not queued yet. */
   const filled = name.trim() !== '' || photo !== null
   const count = queued.length + (filled && !queued.some((one) => one.key === cleanName(name)) ? 1 : 0)
-  const busy = adding.busy
+  /** While sending, and until it is known what became of it, nothing here changes. */
+  const locked = sending || sent !== null || leaving
 
   const say = (text: string) => setSaid((last) => ({ text, times: last.times + 1 }))
 
@@ -98,14 +102,12 @@ export function AddItem() {
 
   const another = () => {
     adding.clear()
+    queue.clearError()
     queueing.run(async () => {
       const next = entry()
       put(next)
-      setName('')
-      setQuantity(1)
-      setPhoto(null)
       // The section stays.
-      setChoice({ selected: next.section, newName: '' })
+      clear(next.section)
       form.current!.querySelector<HTMLInputElement>('.field input')?.focus()
     })
   }
@@ -119,6 +121,7 @@ export function AddItem() {
 
   function pick(one: Addition, place: number) {
     adding.clear()
+    queue.clearError()
     queueing.run(async () => {
       const section = sections.some((known) => known.id === one.sectionId) ? one.sectionId : null
       flushSync(() => put({ key: cleanName(one.name), name: one.name, quantity: 1, section, photo: null }))
@@ -136,126 +139,157 @@ export function AddItem() {
     focusAt('.to-be-added', place)
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    queueing.clear()
-    adding.run(async () => {
-      const waiting = queue.entries()
-      const sending = filled ? withEntry(waiting, entry()) : waiting
-      if (!sending.length) return
-      if (sending.length > BATCH_MAX) throw new Error(FULL)
-      const requestId = queue.requestId(sending)
+  /** The form as it starts, keeping the section. */
+  function clear(section: string | null) {
+    setName('')
+    setQuantity(1)
+    setPhoto(null)
+    setChoice({ selected: section, newName: '' })
+  }
 
-      // New sections are made now, but not for a name the household has: that keeps its own.
-      const ids = new Map<string, string>()
-      const items: NewItem[] = []
-      for (const one of sending) {
-        let sectionId = one.section
-        if (sectionId?.startsWith(NEW)) {
-          const wanted = sectionId.slice(NEW.length)
-          if (byName.has(one.key)) sectionId = null
-          else {
-            sectionId = ids.get(wanted.toLowerCase())
-              ?? (await api<Section>('POST', '/sections', { name: wanted })).id
-            ids.set(wanted.toLowerCase(), sectionId)
-          }
-        } else if (data && !sections.some((known) => known.id === sectionId)) sectionId = null
-        items.push({ name: one.name, quantity: one.quantity, sectionId })
-      }
+  /** Makes the sections still to be made, and says what to send. */
+  async function prepare(entries: Queued[]) {
+    // New sections are made now, but not for a name the household has: that keeps its own.
+    const ids = new Map<string, string>()
+    const items: NewItem[] = []
+    for (const one of entries) {
+      let sectionId = one.section
+      if (sectionId?.startsWith(NEW)) {
+        const wanted = sectionId.slice(NEW.length)
+        if (byName.has(one.key)) sectionId = null
+        else {
+          sectionId = ids.get(wanted.toLowerCase())
+            ?? (await api<Section>('POST', '/sections', { name: wanted })).id
+          ids.set(wanted.toLowerCase(), sectionId)
+        }
+      } else if (data && !sections.some((known) => known.id === sectionId)) sectionId = null
+      items.push({ name: one.name, quantity: one.quantity, sectionId })
+    }
+    return items
+  }
 
-      const added = (await api<{ items: (Item | null)[] }>('POST', '/items/batch', { requestId, items })).items
-      queue.sent(waiting)
-
-      const failed: { item: Item; name: string }[] = []
-      let why = ''
-      for (const [place, item] of added.entries()) {
-        if (!item) continue
+  /** Sends the group, or repeats what went without an answer. */
+  function send(typed: Queued | null) {
+    void queue.submit(typed, {
+      prepare,
+      added(item) {
         // A new item comes last in its section.
         if (!data?.items.some((old) => old.id === item.id)) showLastPage(item.sectionId ?? 'none')
-        const picture = sending[place]!.photo
-        if (!picture) continue
-        try {
-          await api('PUT', `/items/${item.id}/photo`, picture)
-        } catch (err) {
-          failed.push({ item, name: sending[place]!.name })
-          why = (err as Error).message
-        }
-      }
-      await reload()
+      },
+    })
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (locked) return
+    queueing.clear()
+    queue.clearError()
+    adding.run(async () => {
+      const typed = filled ? entry() : null
+      if (typed && withEntry(queued, typed).length > BATCH_MAX) throw new Error(FULL)
+      send(typed)
+      // It went into the group, with the rest of what was sent.
+      if (typed) clear(typed.section)
+    })
+  }
+
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+      // A refusal has been seen once the screen is left.
+      queue.clearError()
+    }
+  }, [queue])
+
+  // Also on coming back here, if the screen was left while the group was on its way.
+  useEffect(() => {
+    const got = queue.taken()
+    if (!got) return
+    const { count, failed } = got
+    setLeaving(true)
+    void reload().then(() => {
+      if (!here.current) return
       if (!failed.length) return back()
       // The items are saved, so show one rather than let a second try add them again.
-      const missing = added.length === 1
+      const missing = count === 1
         ? 'The item was added, but not its photo.'
         : `The items were added, but not the photo for ${new Intl.ListFormat('en').format(failed.map((one) => one.name))}.`
       navigate(`/item/${failed[0]!.item.id}`, {
         replace: true,
-        state: { notice: `${missing} ${why}`, photoUrl: failed[0]!.item.photoUrl },
+        state: { notice: `${missing} ${failed.at(-1)!.why}`, photoUrl: failed[0]!.item.photoUrl },
       })
     })
-  }
+  }, [done])
 
   return (
     <Shell active="items" focused tiles problem={problem}>
       <form ref={form} className="add" noValidate onSubmit={submit}>
-        {/* Nothing changes under a request on its way. */}
-        <div className="add-fields" inert={busy}>
-          <IconButton className="back" label="Back to items" icon="back" onClick={back} />
-          <Heading>Add an item</Heading>
-          <div className="add-picture">
-            <div className="add-preview">
-              {preview
-                ? <img src={preview} alt="Chosen photo" />
-                : name.trim() && <ItemPicture item={{ name: name.trim(), photoUrl: null }} />}
+        <IconButton className="back" label="Back to items" icon="back" onClick={back} />
+        <Heading>Add an item</Heading>
+        {/* Nothing of what was sent can be changed. */}
+        <div className="add-fields">
+          <fieldset className="locking" disabled={locked}>
+            <div className="add-picture">
+              <div className="add-preview">
+                {preview
+                  ? <img src={preview} alt="Chosen photo" />
+                  : name.trim() && <ItemPicture item={{ name: name.trim(), photoUrl: null }} />}
+              </div>
+              <PhotoButton label={photo ? 'Change photo' : 'Add photo'} disabled={reading.busy || locked}
+                run={reading.run} onPhoto={setPhoto} />
             </div>
-            <PhotoButton label={photo ? 'Change photo' : 'Add photo'} disabled={reading.busy || busy}
-              run={reading.run} onPhoto={setPhoto} />
-          </div>
-          <Field label="Item" maxLength={ITEM_NAME.max} autoComplete="off" value={name}
-            onChange={(e) => setName(e.target.value)} />
-          <div className="how-many">
-            <span>How many</span>
-            <Stepper quantity={quantity} least={1} onStep={(delta) => setQuantity((n) => n + delta)}
-              minusLabel="One fewer" plusLabel="One more" />
-          </div>
-          <SectionPicker sections={chips} value={shown} onChange={setChoice} />
-          <Button variant="outline" className="add-another" disabled={reading.busy} onClick={another}>
-            <Icon name="plus" />Add another
-          </Button>
-          <ErrorText>{queueing.error}</ErrorText>
-          {queued.length > 0 && (
-            <section className="add-group to-be-added" aria-labelledby="to-be-added">
-              <h2 id="to-be-added">To be added</h2>
-              <ul className="grid grid-free">
-                {queued.map((one, place) => (
-                  <QueuedTile key={one.key} entry={one} photoUrl={byName.get(one.key)?.photoUrl ?? null}
-                    open={openKey === one.key} onOpen={() => setOpenKey(one.key)} onClose={() => setOpenKey(null)}
-                    onStep={(delta) => step(one, delta, place)} />
-                ))}
-              </ul>
-            </section>
-          )}
-          {frequent.length > 0 && (
-            <section className="add-group frequent" aria-labelledby="frequent">
-              <h2 id="frequent">Frequent additions</h2>
-              <ul className="grid grid-free">
-                {frequent.map((one, place) => (
-                  <li key={cleanName(one.name)} className="tile">
-                    <button type="button" className="tile-link" aria-label={`Put ${one.name} in To be added`}
-                      onClick={() => pick(one, place)}>
-                      <span className="tile-picture"><ItemPicture item={one} /></span>
-                      <span className="tile-caption"><span className="tile-name">{one.name}</span></span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+            <Field label="Item" maxLength={ITEM_NAME.max} autoComplete="off" value={name}
+              onChange={(e) => setName(e.target.value)} />
+            <div className="how-many">
+              <span>How many</span>
+              <Stepper quantity={quantity} least={1} onStep={(delta) => setQuantity((n) => n + delta)}
+                minusLabel="One fewer" plusLabel="One more" />
+            </div>
+            <SectionPicker sections={chips} value={shown} onChange={setChoice} />
+            <Button variant="outline" className="add-another" disabled={reading.busy} onClick={another}>
+              <Icon name="plus" />Add another
+            </Button>
+            <ErrorText>{queueing.error}</ErrorText>
+            {queued.length > 0 && (
+              <section className="add-group to-be-added" aria-labelledby="to-be-added">
+                <h2 id="to-be-added">To be added</h2>
+                <ul className="grid grid-free">
+                  {queued.map((one, place) => (
+                    <QueuedTile key={one.key} entry={one} photoUrl={byName.get(one.key)?.photoUrl ?? null}
+                      open={openKey === one.key && !locked} onOpen={() => setOpenKey(one.key)} onClose={() => setOpenKey(null)}
+                      onStep={(delta) => step(one, delta, place)} />
+                  ))}
+                </ul>
+              </section>
+            )}
+            {frequent.length > 0 && (
+              <section className="add-group frequent" aria-labelledby="frequent">
+                <h2 id="frequent">Frequent additions</h2>
+                <ul className="grid grid-free">
+                  {frequent.map((one, place) => (
+                    <li key={cleanName(one.name)} className="tile">
+                      <button type="button" className="tile-link" aria-label={`Put ${one.name} in To be added`}
+                        onClick={() => pick(one, place)}>
+                        <span className="tile-picture"><ItemPicture item={one} /></span>
+                        <span className="tile-caption"><span className="tile-name">{one.name}</span></span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </fieldset>
         </div>
         <div className="add-send">
-          <ErrorText>{reading.error || adding.error || error}</ErrorText>
-          <Button type="submit" disabled={busy || reading.busy || count === 0}>
-            {count > 1 ? `Add ${count} items to household` : 'Add to household'}
-          </Button>
+          {sent?.lost ? <Unconfirmed sending={sending} onRetry={() => send(null)} /> : (
+            <>
+              <ErrorText>{reading.error || adding.error || refusal || error}</ErrorText>
+              <Button type="submit" disabled={locked || reading.busy || count === 0}>
+                {count > 1 ? `Add ${count} items to household` : 'Add to household'}
+              </Button>
+            </>
+          )}
         </div>
         <p className="visually-hidden" role="status">{said.text && <span key={said.times}>{said.text}</span>}</p>
       </form>

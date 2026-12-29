@@ -367,6 +367,7 @@ test('leaving a household you are already out of clears the old screen', async (
 
 test('targets of at least 44px before the household', async ({ page, browser }) => {
   await page.goto('/signup')
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible()
   await expectTapTargets(page)
 
   const other = await otherHousehold(browser, 'Beach house')

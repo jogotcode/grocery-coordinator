@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Item, ListData } from '../../shared/types.js'
 import { api, ApiError } from './api.js'
-import { usePoll } from './poll.js'
+import { startPolling } from './poll.js'
+import { queueOwner } from './queue.js'
 import { useSession } from './session.js'
 
 export const REMOVED = 'This item was removed.'
@@ -31,18 +32,23 @@ const PROBLEM_MS = 5000
 const limit = (quantity: number) => Math.min(999, Math.max(0, quantity))
 
 /**
- * One household's list, shared by the screens so that a change still on its way to the server
+ * One person's view of their household's list, shared by the screens so that a change still on its way to the server
  * survives moving between them.
  */
-export function createStore(householdId: string, onNoHousehold: () => void) {
+export function createStore(owner: string, onNoHousehold: () => void) {
   let snapshot: Snapshot = { data: null, loadError: null, changeError: null }
   const listeners = new Set<() => void>()
   const unanswered = new Map<string, Unanswered>()
+  /** News marked seen here, which a list on its way may still carry. */
+  const dismissed = new Set<string>()
   let clock = 0 // counts changes, to tell which lists were asked for before them
   let reloadedAt = 0
   const settledAt = new Map<string, number>() // when each item's last tap was answered
   let asked = 0
   let applied = 0
+  /** The screens showing this list; it is checked while there is one. */
+  let watchers = 0
+  let stopPolling = () => {}
 
   function set(next: Partial<Snapshot>) {
     snapshot = { ...snapshot, ...next }
@@ -86,7 +92,8 @@ export function createStore(householdId: string, onNoHousehold: () => void) {
         const ours = unanswered.has(item.id) || (settledAt.get(item.id) ?? 0) > from
         return ours ? { ...item, quantity: quantityOf(item.id) ?? item.quantity } : item
       })
-      set({ data: { ...data, items }, loadError: null })
+      const news = data.news && dismissed.has(data.news.id) ? null : data.news
+      set({ data: { ...data, items, news }, loadError: null })
     } catch (err) {
       if (err instanceof ApiError && err.code === 'no_household') onNoHousehold()
       // Once the list is on screen, a failed check stays quiet and the next one tries again.
@@ -118,14 +125,27 @@ export function createStore(householdId: string, onNoHousehold: () => void) {
   }
 
   return {
-    householdId,
+    owner,
     load,
+    /** Checks the list every few seconds until the returned function is called. */
+    watch() {
+      if (!watchers++) stopPolling = startPolling(() => void load())
+      return () => {
+        if (!--watchers) stopPolling()
+      }
+    },
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
     snapshot: () => snapshot,
     dismiss: () => set({ changeError: null }),
+    /** A shop's news has been read or closed. If the server does not hear of it, it comes back. */
+    seen(shopId: string) {
+      dismissed.add(shopId)
+      if (snapshot.data?.news?.id === shopId) set({ data: { ...snapshot.data, news: null } })
+      void api('POST', `/shops/${shopId}/seen`).catch(() => { dismissed.delete(shopId) })
+    },
     /** An item went while it was being changed here. */
     removed,
     /** After something else was changed on the server. */
@@ -153,6 +173,29 @@ export function createStore(householdId: string, onNoHousehold: () => void) {
 
 let current: ReturnType<typeof createStore> | null = null
 
+/**
+ * The store of one person in one household, so that on a shared phone neither a closed banner nor
+ * cached news passes to the next. Null, when nobody is in a household, forgets it.
+ */
+export function listFor(owner: string | null, onNoHousehold: () => void) {
+  if (owner === null) current = null
+  else if (current?.owner !== owner) current = createStore(owner, onNoHousehold)
+  return current
+}
+
+function useStore() {
+  const { me, refresh } = useSession()
+  const owner = queueOwner(me!.user.id, me!.household!.id)
+  const [store] = useState(() => listFor(owner, () => void refresh().catch(() => {}))!)
+  return store
+}
+
+/** The shop someone else finished, without checking for it: some screen does that. */
+export function useNews() {
+  const store = useStore()
+  return useSyncExternalStore(store.subscribe, store.snapshot).data?.news ?? null
+}
+
 export function useList(): {
   data: ListData | null
   /** Why there is no list to show. */
@@ -162,21 +205,15 @@ export function useList(): {
   adjust(id: string, delta: number): void
   reload(): Promise<void>
   removed(): void
+  seen(shopId: string): void
 } {
-  const { me, refresh } = useSession()
-  const householdId = me!.household!.id
-  const [store] = useState(() => {
-    if (current?.householdId !== householdId) {
-      current = createStore(householdId, () => void refresh().catch(() => {}))
-    }
-    return current
-  })
+  const store = useStore()
   const { data, loadError, changeError } = useSyncExternalStore(store.subscribe, store.snapshot)
-  usePoll(useCallback(() => void store.load(), [store]))
+  useEffect(() => store.watch(), [store])
   // A failed change has been seen once its screen is left.
   useEffect(() => store.dismiss, [store])
   return {
     data, error: loadError, problem: changeError,
-    adjust: store.adjust, reload: store.reload, removed: store.removed,
+    adjust: store.adjust, reload: store.reload, removed: store.removed, seen: store.seen,
   }
 }

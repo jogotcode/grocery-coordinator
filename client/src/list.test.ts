@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Item } from '../../shared/types.js'
 import { api, ApiError } from './api.js'
-import { createStore } from './list.js'
+import { createStore, listFor } from './list.js'
 
 vi.mock('./api.js', async (original) => ({ ...(await original<object>()), api: vi.fn() }))
 
@@ -24,6 +24,7 @@ beforeEach(() => {
     if (path === '/list') {
       return listFails ? Promise.reject(offline()) : Promise.resolve({ sections: [], items: structuredClone(held) })
     }
+    if (path.endsWith('/seen')) return Promise.resolve(undefined as never)
     const id = path.split('/')[2]!
     const { delta } = body as { delta: number }
     return new Promise<unknown>((resolve, reject) => {
@@ -158,4 +159,64 @@ test('a new failure gets its own 5 seconds', async () => {
   expect(store.snapshot().changeError).not.toBeNull()
   await vi.advanceTimersByTimeAsync(2100)
   expect(store.snapshot().changeError).toBeNull()
+})
+
+test('news marked seen is gone at once, stays gone, and comes back only if marking it failed', async () => {
+  const news = { id: 's1', byName: 'Jordan', got: 1, needed: 0 }
+  let works = true
+  const posts: string[] = []
+  vi.mocked(api).mockImplementation((method, path) => {
+    if (path === '/list') return Promise.resolve({ sections: [], items: [], news, receiptNames: {} }) as Promise<never>
+    posts.push(`${method} ${path}`)
+    return (works ? Promise.resolve() : Promise.reject(offline())) as Promise<never>
+  })
+  const store = createStore('home', () => {})
+  await store.load()
+  expect(store.snapshot().data!.news).toEqual(news)
+  store.seen('s1')
+  expect(store.snapshot().data!.news).toBeNull()
+  // A list that was asked for before the server heard of it.
+  await store.load()
+  expect(store.snapshot().data!.news).toBeNull()
+  expect(posts).toEqual(['POST /shops/s1/seen'])
+
+  works = false
+  store.seen('s1')
+  await settle()
+  await store.load()
+  expect(store.snapshot().data!.news).toEqual(news)
+})
+
+test('several screens watching one list check it once every 4 seconds, and not at all when none does', async () => {
+  vi.stubGlobal('document', { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} })
+  const store = createStore('home', () => {})
+  const lists = () => vi.mocked(api).mock.calls.filter(([, path]) => path === '/list').length
+  vi.mocked(api).mockClear()
+  const first = store.watch()
+  const second = store.watch()
+  await settle()
+  expect(lists()).toBe(1)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(lists()).toBe(2)
+  first()
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(lists()).toBe(3)
+  second()
+  await vi.advanceTimersByTimeAsync(8000)
+  expect(lists()).toBe(3)
+  vi.unstubAllGlobals()
+})
+
+test('each person in a household has their own list, and signing out forgets it', async () => {
+  const nothing = () => {}
+  const a = listFor('a:home', nothing)!
+  await a.load()
+  a.seen('shop-1')
+  expect(listFor('a:home', nothing)).toBe(a)
+  const b = listFor('b:home', nothing)!
+  // No closed banner and no cached news carry over.
+  expect(b).not.toBe(a)
+  expect(b.snapshot().data).toBeNull()
+  expect(listFor(null, nothing)).toBeNull()
+  expect(listFor('b:home', nothing)).not.toBe(b)
 })

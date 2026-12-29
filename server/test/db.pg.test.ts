@@ -52,6 +52,31 @@ describe.skipIf(!url)('the Postgres adapter', () => {
     await app.close()
   })
 
+  test('shops at once on the same items all count, and a request sent twice counts once', async () => {
+    const app = await buildApp({ db, rateLimit: false })
+    const { token } = await founder(app)
+    const milk = await addItem(app, token, 'Milk', 100)
+    const eggs = await addItem(app, token, 'Eggs', 100)
+    const shop = (requestId: string, itemIds: string[]) => call(app, token, 'POST', '/api/shops', {
+      requestId, store: 'Store A', boughtOn: '2025-01-01',
+      lines: itemIds.map((itemId) => ({ itemId, bought: 1, cents: 1 })),
+      added: [{ name: 'Jam', bought: 1, cents: 1 }],
+    })
+    const twice = randomUUID()
+    const results = await Promise.all([
+      ...Array.from({ length: 10 }, (_, i) =>
+        shop(randomUUID(), i % 2 ? [milk.id, eggs.id] : [eggs.id, milk.id])),
+      ...Array.from({ length: 5 }, () => shop(twice, [milk.id])),
+      ...Array.from({ length: 10 }, () => call(app, token, 'POST', `/api/items/${eggs.id}/adjust`, { delta: 1 })),
+    ])
+    expect(results.map((r) => r.statusCode).sort())
+      .toEqual([...Array(14).fill(200), ...Array(11).fill(201)])
+    const list = (await call(app, token, 'GET', '/api/list')).json()
+    expect(list.items.map((i: { name: string; quantity: number }) => [i.name, i.quantity]))
+      .toEqual([['Milk', 89], ['Eggs', 100], ['Jam', 0]])
+    await app.close()
+  })
+
   test('people adding the same names at once make one item of each, without deadlock', async () => {
     const app = await buildApp({ db, rateLimit: false })
     const { token } = await founder(app)

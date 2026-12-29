@@ -2,7 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Me } from '../../shared/types.js'
 import { api, ApiError, onSignedOut } from './api.js'
 import { forgetInvite } from './invite.js'
+import { forgetKept } from './kept.js'
+import { listFor } from './list.js'
 import { queueFor, queueOwner } from './queue.js'
+import { scanFor } from './scan.js'
 import { Button, ErrorText } from './ui.js'
 
 const SIGNED_IN = 'signedIn'
@@ -66,12 +69,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(SIGNED_IN)
     // The next person to sign in here was not the one invited.
     forgetInvite()
+    forgetKept()
     setMe(null)
   }, [setMe])
 
-  // Signing out, or leaving the household, empties the "To be added" group.
+  // Signing out, or leaving the household, empties the "To be added" group and the shop being scanned.
+  // A session that only ran out keeps them for its owner: what was sent may have been saved.
   const owner = me?.household ? queueOwner(me.user.id, me.household.id) : null
-  useEffect(() => { queueFor(owner) }, [owner])
+  const left = me !== null && !me.household
+  useEffect(() => {
+    if (left) forgetKept()
+    queueFor(owner)
+    scanFor(owner)
+    // The store of a new owner is made by the screen that shows it.
+    if (!owner) listFor(null, () => {})
+  }, [owner, left])
 
   const load = useCallback(() => {
     setLoading(true)

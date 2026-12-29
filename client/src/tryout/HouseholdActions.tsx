@@ -2,6 +2,7 @@
 import './tryout.css'
 import { useState } from 'react'
 import { api } from '../api.js'
+import { forgetKept } from '../kept.js'
 import { Button, Dialog, ErrorText, useAction } from '../ui.js'
 
 export function HouseholdActions() {
@@ -10,6 +11,7 @@ export function HouseholdActions() {
 
   const startOver = () => reset.run(async () => {
     await api('POST', '/tryout/reset')
+    forgetKept()
     // A fresh load at the items, so nothing of the old list is left on screen.
     location.replace(location.pathname + location.search)
   })

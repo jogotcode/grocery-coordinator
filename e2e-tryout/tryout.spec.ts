@@ -1,25 +1,7 @@
-import { expect, test as base, type Page } from '@playwright/test'
+import { expect, type BrowserContext, type Page } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { expectTapTargets } from '../e2e/helpers.js'
-
-/** Every test also fails on a console error, a request to an API, or one that leaves the site. */
-const test = base.extend<{ watched: void }>({
-  watched: [async ({ context, baseURL }, use) => {
-    const errors: string[] = []
-    const strays: string[] = []
-    const origin = new URL(baseURL!).origin
-    context.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
-    context.on('weberror', (error) => errors.push(error.error().message))
-    context.on('request', (request) => {
-      const url = new URL(request.url())
-      if (url.protocol === 'data:' || url.protocol === 'blob:') return
-      if (url.origin !== origin || /(^|\/)api(\/|$)/.test(url.pathname)) strays.push(request.url())
-    })
-    await use()
-    expect(errors).toEqual([])
-    expect(strays).toEqual([])
-  }, { auto: true }],
-})
+import { test } from './watched.js'
 
 const tile = (page: Page, name: string) => page.getByRole('link', { name, exact: true })
 const number = (page: Page, name: string, quantity: number) =>
@@ -273,4 +255,45 @@ test('a list saved by the first try-out is kept, and counted once', async ({ pag
   await put(page, 'Oat milk').click()
   await page.getByRole('button', { name: 'Add to household' }).click()
   await expect(number(page, 'Oat milk', 5)).toBeVisible()
+})
+
+/** Holds the try-out's database at a version, from a page of the same site that runs nothing. */
+async function holdDatabase(context: BrowserContext, version: number) {
+  await context.route('**/blank', (route) => route.fulfill({ contentType: 'text/html', body: '<link rel="icon" href="data:,">' }))
+  const page = await context.newPage()
+  await page.goto('./blank')
+  await page.evaluate(`new Promise((done, fail) => {
+    const request = indexedDB.open('grocery-coordinator-tryout', ${version})
+    // The stores of the first try-out.
+    request.onupgradeneeded = () => {
+      const db = request.result
+      db.createObjectStore('sections', { keyPath: 'id', autoIncrement: true })
+      db.createObjectStore('items', { keyPath: 'id', autoIncrement: true })
+      db.createObjectStore('photos', { keyPath: 'itemId' })
+      db.createObjectStore('meta')
+    }
+    request.onerror = () => fail(request.error)
+    // Kept open, and never makes way.
+    request.onsuccess = () => { window.held = request.result; done() }
+  })`)
+  return page
+}
+
+test('a list saved by a newer version says to reload this page', async ({ page, context }) => {
+  await holdDatabase(context, 99)
+  await page.goto('./')
+  await expect(page.getByRole('alert')).toHaveText('This page is out of date. Reload this page.')
+})
+
+test('an old tab in the way is said so, not left as a blank page', async ({ page, context }) => {
+  const old = await holdDatabase(context, 1)
+  await page.goto('./')
+  const sentence = 'Close the other tabs of the try-out, then reload this one.'
+  await expect(page.getByRole('alert')).toHaveText(sentence)
+  // Asking again says it again, and does not wait in silence behind the first.
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('alert')).toHaveText(sentence)
+  await old.close()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { name: 'Household items' })).toBeVisible()
 })

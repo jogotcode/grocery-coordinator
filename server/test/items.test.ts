@@ -27,7 +27,9 @@ describe('items', () => {
     const item = res.json<Item>()
     expect(item).toEqual({ id: expect.any(String), name: 'Bananas', quantity: 2, sectionId: fruit.id, photoUrl: null })
     const second = await addItem(t.app, a.token, 'Milk')
-    expect(await list(a.token)).toEqual({ sections: [fruit], items: [item, second] })
+    expect(await list(a.token)).toEqual({
+      sections: [fruit], items: [item, second], news: null, receiptNames: {},
+    })
 
     const renamed = await call(t.app, a.token, 'PATCH', `/api/items/${item.id}`, { name: 'Plantains' })
     expect(renamed.json()).toEqual({ ...item, name: 'Plantains' })
@@ -128,7 +130,7 @@ describe('items', () => {
       expect(res.json().error.code).toBe('not_found')
     }
     expect((await list(a.token)).items).toEqual([{ ...theirs, photoUrl: `${url}/photo?v=1` }])
-    expect(await list(b.token)).toEqual({ sections: [], items: [mine] })
+    expect(await list(b.token)).toEqual({ sections: [], items: [mine], news: null, receiptNames: {} })
     expect((await call(t.app, a.token, 'GET', `${url}/photo?v=1`)).rawPayload).toEqual(png)
   })
 

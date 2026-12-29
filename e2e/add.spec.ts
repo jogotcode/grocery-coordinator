@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { expectTapTargets, inviteCode, joinAs, openMembers, startHousehold } from './helpers.js'
+import { expectTapTargets, inviteCode, joinAs, openMembers, startHousehold, UNCONFIRMED } from './helpers.js'
 
 const field = (page: Page) => page.getByLabel('Item', { exact: true })
 const another = (page: Page) => page.getByRole('button', { name: 'Add another' })
@@ -167,28 +167,69 @@ test('a name already there is raised, and keeps its photo', async ({ page }) => 
   expect(again[0]!.photoUrl).toBe(first[0]!.photoUrl)
 })
 
-test('a lost answer and a second press add the items once', async ({ page }) => {
+const again = (page: Page) => page.getByRole('button', { name: 'Try again' })
+
+async function expectLocked(page: Page) {
+  await expect(page.getByRole('alert')).toHaveText(UNCONFIRMED)
+  await expect(again(page)).toBeEnabled()
+  await expect(send(page)).toHaveCount(0)
+  await expect(field(page)).toHaveValue('')
+  for (const control of [field(page), another(page), number(page, 'Rice', 1), number(page, 'Beans', 1)]) {
+    await expect(control).toBeDisabled()
+  }
+  await expect(toBeAdded(page).locator('.tile')).toHaveCount(2)
+}
+
+test('after a lost answer the group stays as it was sent, across screens and reloads, and is added once', async ({ page }) => {
   await startHousehold(page)
   await page.goto('/add')
   await queue(page, 'Rice')
   await field(page).fill('Beans')
-  const ids: string[] = []
+  const sent: unknown[] = []
   await page.route('**/api/items/batch', async (route) => {
-    ids.push(route.request().postDataJSON().requestId)
-    if (ids.length > 1) return route.continue()
+    sent.push(route.request().postDataJSON())
+    if (sent.length > 1) return route.continue()
     // The server adds them; the answer is lost.
     await route.fetch()
     await route.abort()
   })
   await send(page).click()
-  await expect(page.getByRole('alert')).toHaveText('Could not reach the server. Check your connection and try again.')
-  await expect(field(page)).toHaveValue('Beans')
-  await expect(number(page, 'Rice', 1)).toBeVisible()
-  await send(page).click()
+  await expectLocked(page)
+  await expectTapTargets(page)
+  await page.getByRole('button', { name: 'Back to items' }).click()
+  await page.getByRole('link', { name: 'Add an item' }).filter({ visible: true }).first().click()
+  await expectLocked(page)
+  await page.reload()
+  await expectLocked(page)
+  await again(page).click()
   await expect(page).toHaveURL('/')
-  expect(ids).toHaveLength(2)
-  expect(ids[1]).toBe(ids[0])
+  expect(sent).toHaveLength(2)
+  expect(sent[1]).toEqual(sent[0])
   expect((await list(page)).items.map((one) => [one.name, one.quantity])).toEqual([['Rice', 1], ['Beans', 1]])
+  await page.getByRole('link', { name: 'Add an item' }).filter({ visible: true }).first().click()
+  await expect(toBeAdded(page)).toHaveCount(0)
+})
+
+test('a group on its way cannot be changed, also on coming back, and a refusal unlocks it', async ({ page }) => {
+  await startHousehold(page)
+  await page.goto('/add')
+  await queue(page, 'Rice')
+  let answer!: (status: number) => void
+  await page.route('**/api/items/batch', async (route) => {
+    const status = await new Promise<number>((done) => { answer = done })
+    await route.fulfill({ status, json: { error: { code: 'x', message: 'That was refused.' } } })
+  })
+  await send(page).click()
+  await expect(field(page)).toBeDisabled()
+  await page.getByRole('button', { name: 'Back to items' }).click()
+  await page.getByRole('link', { name: 'Add an item' }).filter({ visible: true }).first().click()
+  await expect(number(page, 'Rice', 1)).toBeDisabled()
+  await expect(send(page)).toBeDisabled()
+  answer(400)
+  await expect(page.getByRole('alert')).toHaveText('That was refused.')
+  await expect(field(page)).toBeEnabled()
+  await expect(number(page, 'Rice', 1)).toBeEnabled()
+  await expect(send(page)).toBeEnabled()
 })
 
 test('a photo that fails names the item, and the items stay added', async ({ page }) => {

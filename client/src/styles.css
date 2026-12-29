@@ -322,22 +322,129 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .add-group { margin-top: 24px; }
 .add-group h2 { margin-bottom: 12px; }
 /* No box here, but the tiles are the size they are inside one. */
-.add-group .grid { grid-template-columns: repeat(auto-fill, min(var(--tile), calc((100% - var(--inset) - 2 * var(--gap)) / 3))); justify-content: start; }
+.add-group .grid, .grid-loose { grid-template-columns: repeat(auto-fill, min(var(--tile), calc((100% - var(--inset) - 2 * var(--gap)) / 3))); justify-content: start; }
 .add-group button.tile-link { width: 100%; padding: 0; border: 0; background: transparent; color: #000000; text-align: left; }
 /* Stays in reach while the groups above it scroll. */
 .add-send { position: sticky; z-index: 1; bottom: 0; margin: auto 0 -24px; padding: 12px 0 16px; border-top: 1px solid #D9DCE0; background: #FFFFFF; }
 .add-send .error { margin: 0 0 12px; }
 .add :is(input, button) { scroll-margin-bottom: 100px; }
 
+/* A finished shop */
+.shop { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; }
+.shop-head { margin: -24px -12px 0; padding: 28px 20px 26px; background: #000000; color: #FFFFFF; overflow-wrap: anywhere; }
+.shop-check { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-bottom: 18px; border: 1px solid #FFFFFF; border-radius: 22px; }
+.shop-head .heading:focus-visible { outline-color: #FFFFFF; }
+.shop-head p { margin-top: 8px; }
+.shop h2 { margin: 24px 0 14px; }
+.shop-none { color: #5A5F66; }
+.shop .error { margin-top: 24px; }
+.shop-done { margin-top: auto; }
+.shop section:last-of-type { margin-bottom: 24px; }
+
+/* What an item has cost */
+.prices { margin-bottom: 12px; }
+.price-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.price-card { min-width: 0; padding: 16px 12px; border-radius: 4px; background: #F0F1F3; overflow-wrap: anywhere; }
+.price-best { background: #000000; color: #FFFFFF; }
+.price-card h2 { font: 400 14px/1.35 Figtree, system-ui, sans-serif; }
+.price { margin: 10px 0 6px; font: 400 clamp(22px, 7vw, 28px)/1 'Tenor Sans', 'Gill Sans', sans-serif; white-space: nowrap; }
+.price-store { font-weight: 500; }
+.prices > h2 { margin: 26px 0 12px; }
+.past { margin: 0; padding: 0; list-style: none; }
+.past li { display: flex; align-items: baseline; gap: 10px; padding: 13px 0; border-top: 1px solid #D9DCE0; }
+.past-store { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.past-day { flex: none; min-width: 60px; color: #5A5F66; font-size: 14px; }
+.past-price { flex: none; min-width: 52px; text-align: right; }
+
+/* News of someone else's shop, over the main screens */
+.news { display: flex; align-items: center; gap: 8px; flex: none; width: 100%; max-width: 420px; margin: -12px 0 16px; padding: 12px 8px 12px 14px; border-radius: 14px; background: #000000; color: #FFFFFF; font-size: 14px; }
+.news-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.news-title { font-weight: 600; font-size: 15px; }
+.news-see { display: flex; align-items: center; justify-content: center; flex: none; min-width: 44px; height: 44px; padding: 0 16px; border: 1px solid #FFFFFF; border-radius: 22px; font-weight: 600; text-decoration: none; }
+.news-see, .news-see:hover { color: #FFFFFF; }
+.news .news-close { border: 0; background: transparent; color: #FFFFFF; }
+.news :focus-visible { outline-color: #FFFFFF; }
+
+/* Scan: the frame takes the room that is left */
+.shell main:has(> .scan) { display: flex; flex-direction: column; }
+.scan { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; }
+.scan .lead { margin-bottom: 20px; }
+.scan-frame { position: relative; display: flex; flex: 1 0 240px; align-items: center; justify-content: center; padding: 16px 0; border-radius: 4px; background: #000000; color: #FFFFFF; }
+.corner { position: absolute; top: 20px; left: 20px; width: 34px; height: 34px; border: 0 solid #FFFFFF; border-width: 3px 0 0 3px; }
+.corner:nth-child(2) { right: 20px; left: auto; border-width: 3px 3px 0 0; }
+.corner:nth-child(3) { top: auto; bottom: 20px; border-width: 0 0 3px 3px; }
+.corner:nth-child(4) { top: auto; right: 20px; bottom: 20px; left: auto; border-width: 0 3px 3px 0; }
+/* A drawing of a receipt, with its own colors. */
+.sample { display: flex; flex-direction: column; gap: 8px; width: 190px; padding: 18px 18px 22px; background: #FFFFFF; color: #2A2A2A; font-size: 13px; }
+.sample div { display: flex; justify-content: space-between; }
+.sample .sample-store { justify-content: center; font: 400 20px/1.2 'Tenor Sans', 'Gill Sans', sans-serif; }
+.sample .sample-total { padding-top: 8px; border-top: 1px solid #C9C9C9; font-weight: 600; }
+.scan-reading { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 0 24px; text-align: center; }
+.scan-reading progress { width: 200px; height: 6px; appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: #49586B; }
+.scan-reading progress::-webkit-progress-bar { background: #49586B; }
+.scan-reading progress::-webkit-progress-value { background: #FFFFFF; }
+.scan-reading progress::-moz-progress-bar { background: #FFFFFF; }
+.scan-note { margin-top: 10px; color: #5A5F66; font-size: 13px; }
+.scan > .error, .scan-typing > .error { margin-top: 10px; }
+.scan-actions { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 -14px; }
+.scan-actions .quiet { align-self: center; margin-top: -4px; }
+.scan-typing { display: flex; flex: 1; flex-direction: column; }
+.scan-typing p[id] { color: #5A5F66; font-size: 14px; }
+.field textarea { width: 100%; padding: 12px 14px; border: 1px solid #D9DCE0; border-radius: 4px; background: transparent; color: #000000; font: 16px/1.5 Figtree, system-ui, sans-serif; resize: vertical; }
+
+/* Checking a receipt */
+.receipt { display: flex; flex-direction: column; width: 100%; max-width: 420px; }
+.receipt-where { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; margin-top: 16px; }
+.receipt .count { margin: 14px 0; }
+.grid-loose { row-gap: 16px; }
+.grid-loose button.tile-link { width: 100%; gap: 0; padding: 0; border: 0; background: transparent; color: #000000; text-align: left; }
+.grid-loose .tile-picture { margin-bottom: 8px; }
+/* A price that leaves no room for the name goes under it. */
+.grid-loose .tile-caption { flex-wrap: wrap; height: auto; row-gap: 0; }
+.grid-loose .tile-name { flex: 1 1 64px; }
+.tile-price { flex: none; margin-left: auto; font-size: 13px; font-weight: 500; }
+.tile-note { display: block; color: #5A5F66; font-size: 13px; }
+.loose-lines { display: flex; flex-direction: column; gap: 10px; margin: 20px 0 0; padding: 0; list-style: none; }
+.loose-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 16px; border-radius: 4px; background: #F0F1F3; }
+.loose-text { flex: 1 0 100%; min-width: 0; overflow-wrap: anywhere; }
+.loose-name { font-weight: 500; }
+.loose-note, .loose-hint, .line-text { color: #5A5F66; font-size: 14px; }
+.loose-hint { margin-top: 8px; }
+.tile-words { display: block; margin-top: 2px; color: #000000; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.likely { display: grid; flex: 1 0 100%; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; min-width: 0; margin-bottom: 4px; }
+.likely .loose-note { grid-column: 1 / -1; margin: 0; }
+.likely button { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 52px; padding: 5px 8px 5px 5px; border: 1px solid #C9C9C9; border-radius: 4px; background: #FFFFFF; color: #000000; font-size: 14px; text-align: left; }
+.likely-picture { display: flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; overflow: hidden; border-radius: 3px; background: #E9EBEE; }
+.likely-picture img { width: 100%; height: 100%; object-fit: cover; }
+.likely-picture svg { width: 85%; height: 85%; }
+.likely-picture .letter { font-size: 22px; }
+.likely-name { min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.pill { min-height: 44px; padding: 0 16px; border: 1px solid #000000; border-radius: 22px; background: transparent; color: #000000; font-size: 14px; font-weight: 600; }
+.add-line { align-self: flex-start; margin: 8px 0 8px -8px; }
+/* Only to disable what it holds; it takes no part in the layout. */
+.locking { display: contents; }
+.receipt form { display: flex; flex-direction: column; }
+.receipt form > .error { margin-bottom: 12px; }
+.receipt-actions { display: flex; flex-direction: column; gap: 10px; }
+
+/* One receipt line, in a dialog */
+.line-form { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.line-form .line-text { margin: 0; overflow-wrap: anywhere; }
+.line-form .how-many { margin: 0; }
+.line-form .error { margin: 0; }
+.field select { width: 100%; height: 48px; padding: 0 10px; border: 1px solid #D9DCE0; border-radius: 4px; background: #FFFFFF; color: #000000; font: 16px Figtree, system-ui, sans-serif; }
+
 @media (max-width: 799px) {
   .shell-tiles main { padding-inline: 12px; }
   .shell-focused nav { display: none; }
+  .shop-head { border-radius: 0; }
   .shell-focused .problem { bottom: 12px; }
 }
 
 @media (max-width: 359px) {
   :root { --gap: 4px; --inset: 16px; }
   .shell-tiles main { padding-inline: 8px; }
+  .shop-head { margin-inline: -8px; }
   .box { padding: 6px; }
 }
 
@@ -375,6 +482,7 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
   .title-row-section { justify-content: flex-start; margin-bottom: 6px; }
   .sections, .grid-free { justify-content: start; }
   .item-top { margin: 0; }
+  .shop-head { margin: 0; border-radius: 4px; }
 
   .members { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px; }
   .invite, .account { max-width: 420px; }

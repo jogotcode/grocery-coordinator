@@ -9,6 +9,7 @@ import { AppError, errorHandler, notFound, sendError } from './errors.js'
 import { householdRoutes } from './households.js'
 import { itemRoutes } from './items.js'
 import { sectionRoutes } from './sections.js'
+import { shopRoutes } from './shops.js'
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -59,6 +60,7 @@ export async function buildApp(opts: {
   await app.register(householdRoutes, { db, limited })
   await app.register(sectionRoutes, { db })
   await app.register(itemRoutes, { db })
+  await app.register(shopRoutes, { db })
 
   if (clientDir) await app.register(fastifyStatic, { root: resolve(clientDir) })
 

@@ -11,6 +11,7 @@ import { guards } from './auth.js'
 import type { Db } from './db.js'
 import { AppError, checkId, isMissingReference, nameSchema, notFound, parse } from './errors.js'
 import { checkSection, listSections } from './sections.js'
+import { latestNews, receiptNames } from './shops.js'
 
 const PHOTO_TYPES: Record<string, (bytes: Buffer) => boolean> = {
   'image/jpeg': (b) => b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
@@ -90,6 +91,8 @@ export async function itemRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.get('/api/list', member, async (req): Promise<ListData> => ({
     sections: await listSections(db, req.householdId),
     items: await selectItems(db, req.householdId),
+    news: await latestNews(db, req.householdId, req.userId),
+    receiptNames: await receiptNames(db, req.householdId),
   }))
 
   app.post('/api/items', member, async (req, reply) => {

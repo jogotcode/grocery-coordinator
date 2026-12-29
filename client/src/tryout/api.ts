@@ -2,14 +2,19 @@
 import { isNoSection, NO_SECTION_TAKEN } from '../../../shared/noSection.js'
 import { cleanName } from '../../../shared/names.js'
 import {
-  ADDITIONS_LIMIT, BAD_CODE_MESSAGE, BAD_PHOTO_MESSAGE, ITEM_NAME, MAX_PHOTO_BYTES, NOT_FOUND_MESSAGE, SECTION_NAME,
+  ADDITIONS_LIMIT, BAD_CODE_MESSAGE, BAD_PHOTO_MESSAGE, ITEM_GONE_MESSAGE, ITEM_NAME, MAX_PHOTO_BYTES,
+  NOT_FOUND_MESSAGE, SECTION_NAME,
 } from '../../../shared/rules.js'
-import type { Addition, Item, ListData, Me, NewItem, Section } from '../../../shared/types.js'
+import { PURCHASES_SHOWN, unitCents } from '../../../shared/shops.js'
+import type {
+  Addition, Item, ItemPurchases, ListData, Me, NewItem, Purchase, Section, Shop, ShopLine,
+} from '../../../shared/types.js'
 import {
   remember, reset, result, transact,
-  type StoredAddition, type StoredBatch, type StoredItem, type StoredPhoto, type StoredSection,
+  type StoredAddition, type StoredBatch, type StoredItem, type StoredPhoto, type StoredPurchase, type StoredReceiptName,
+  type StoredSection, type StoredShop,
 } from './db.js'
-import { ApiError, checkBatch, checkDelta, checkName, checkQuantity, clampQuantity } from './rules.js'
+import { ApiError, checkBatch, checkDelta, checkName, checkQuantity, checkShop, clampQuantity } from './rules.js'
 
 export { ApiError }
 
@@ -120,6 +125,127 @@ async function additions(tx: IDBTransaction): Promise<{ additions: Addition[] }>
   return { additions: best }
 }
 
+async function readShop(tx: IDBTransaction, id: string): Promise<Shop> {
+  const row: StoredShop | undefined = /^\d+$/.test(id)
+    ? await result(tx.objectStore('shops').get(Number(id)))
+    : undefined
+  if (!row) throw notFound()
+  const shown = async (line: Omit<ShopLine, 'photoUrl'>): Promise<ShopLine> => {
+    const item: StoredItem | undefined = await result(tx.objectStore('items').get(Number(line.itemId)))
+    return item
+      ? { ...line, photoUrl: (await toItem(tx, item)).photoUrl }
+      : { ...line, itemId: null, photoUrl: null }
+  }
+  const lines = async (all: StoredShop['got']) => {
+    const read: ShopLine[] = []
+    for (const line of all) read.push(await shown(line))
+    return read
+  }
+  // There is only the one person, so every shop is theirs.
+  return {
+    id, byName: 'You', mine: true, store: row.store, boughtOn: row.boughtOn,
+    got: await lines(row.got), needed: await lines(row.needed),
+  }
+}
+
+/** As the server's `finishShop`. */
+async function finishShop(tx: IDBTransaction, body: unknown): Promise<Shop> {
+  const shop = checkShop(body)
+  const shops = tx.objectStore('shops')
+  const before = (await result<StoredShop[]>(shops.getAll())).find((one) => one.requestId === shop.requestId)
+  if (before) return readShop(tx, String(before.id))
+
+  const items = tx.objectStore('items')
+  const known = await result<StoredItem[]>(items.getAll())
+  const names = new Map(known.map((item) => [String(item.id), item.name]))
+  if (shop.lines.some((line) => !names.has(line.itemId))) {
+    throw new ApiError(ITEM_GONE_MESSAGE, 'item_gone', 404)
+  }
+  /** One entry per item, in the order of the receipt. */
+  const totals = new Map<string, { bought: number; cents: number }>()
+  const count = (id: string, line: { bought: number; cents: number }) => {
+    const total = totals.get(id) ?? { bought: 0, cents: 0 }
+    totals.set(id, { bought: total.bought + line.bought, cents: total.cents + line.cents })
+  }
+  for (const line of shop.lines) count(line.itemId, line)
+  const idOf = new Map<string, string>()
+  for (const item of known) {
+    if (!idOf.has(cleanName(item.name))) idOf.set(cleanName(item.name), String(item.id))
+  }
+  const fresh = new Map<string, NewItem>()
+  for (const { name } of shop.added) {
+    const key = cleanName(name)
+    if (!idOf.has(key) && !fresh.has(key)) fresh.set(key, { name, quantity: 0, sectionId: null })
+  }
+  for (const row of await addItems(tx, [...fresh.values()])) {
+    idOf.set(cleanName(row.name), String(row.id))
+    names.set(String(row.id), row.name)
+  }
+  for (const added of shop.added) count(idOf.get(cleanName(added.name))!, added)
+
+  for (const [id, total] of totals) {
+    const row = await findItem(tx, id)
+    row.quantity = clampQuantity(row.quantity - total.bought)
+    await result(items.put(row))
+  }
+  const kept: StoredShop = {
+    requestId: shop.requestId,
+    store: shop.store,
+    boughtOn: shop.boughtOn,
+    got: [...totals].map(([id, total]) =>
+      ({ itemId: id, name: names.get(id)!, quantity: total.bought, bought: total.bought })),
+    needed: (await result<StoredItem[]>(items.getAll())).filter((item) => item.quantity > 0).map((item) => ({
+      itemId: String(item.id), name: item.name, quantity: item.quantity,
+      bought: totals.get(String(item.id))?.bought ?? 0,
+    })),
+  }
+  const shopId = Number(await result(shops.add(kept)))
+  for (const [id, total] of totals) {
+    tx.objectStore('purchases').add({
+      shopId, itemId: Number(id), quantity: total.bought, cents: total.cents,
+      store: shop.store, boughtOn: shop.boughtOn,
+    } satisfies StoredPurchase)
+  }
+  // In receipt order, so the latest choice wins, and any choice over a match that was only taken off.
+  const learned: { receiptText?: string; itemId: string | null }[] = [
+    ...shop.rejected.map((text) => ({ receiptText: text, itemId: null })),
+    ...shop.lines,
+    ...shop.added.map((added) => ({ ...added, itemId: idOf.get(cleanName(added.name))! })),
+  ]
+  for (const line of learned) {
+    if (!line.receiptText) continue
+    await result(tx.objectStore('receiptNames')
+      .put({ text: line.receiptText, itemId: line.itemId } satisfies StoredReceiptName))
+  }
+  return readShop(tx, String(shopId))
+}
+
+async function itemPurchases(tx: IDBTransaction, id: string): Promise<ItemPurchases> {
+  const item = await findItem(tx, id)
+  const rows = (await result<StoredPurchase[]>(tx.objectStore('purchases').getAll()))
+    .filter((row) => row.itemId === item.id)
+  // Newest first: by the day of the shop, then by when it was entered.
+  rows.sort((a, b) => b.boughtOn.localeCompare(a.boughtOn) || b.shopId - a.shopId)
+  const all: Purchase[] = rows.map((row) => ({
+    id: String(row.id), store: row.store, boughtOn: row.boughtOn, quantity: row.quantity,
+    unitCents: unitCents(row.cents, row.quantity),
+  }))
+  // A tie goes to the newer one, which comes first. One that came free is not a price to compare with.
+  const best = all.filter((one) => one.unitCents > 0).reduce<Purchase | null>((low, one) => (low && low.unitCents <= one.unitCents ? low : one), null)
+  return { best, last: all[0] ?? null, purchases: all.slice(0, PURCHASES_SHOWN) }
+}
+
+async function forget(tx: IDBTransaction, itemId: number) {
+  const purchases = tx.objectStore('purchases')
+  for (const row of await result<StoredPurchase[]>(purchases.getAll())) {
+    if (row.itemId === itemId) purchases.delete(row.id!)
+  }
+  const receiptNames = tx.objectStore('receiptNames')
+  for (const row of await result<StoredReceiptName[]>(receiptNames.getAll())) {
+    if (row.itemId === String(itemId)) receiptNames.delete(row.text)
+  }
+}
+
 /** The photo as a `data:` address, which an <img> can show and which stays good after a reload. */
 function readPhoto(photo: unknown): Promise<string> {
   if (!(photo instanceof Blob) || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.type)) {
@@ -166,7 +292,11 @@ async function answer(method: string, path: string, body: unknown): Promise<unkn
         return reset(tx)
       case 'GET /list': {
         const rows: StoredItem[] = await result(items.getAll())
-        const data: ListData = { sections: await sections(tx), items: [] }
+        const names = await result<StoredReceiptName[]>(tx.objectStore('receiptNames').getAll())
+        const data: ListData = {
+          sections: await sections(tx), items: [], news: null,
+          receiptNames: Object.fromEntries(names.map((row) => [row.text, row.itemId])),
+        }
         for (const row of rows) data.items.push(await toItem(tx, row))
         return data
       }
@@ -209,6 +339,7 @@ async function answer(method: string, path: string, body: unknown): Promise<unkn
         const row = await findItem(tx, id!)
         items.delete(row.id!)
         tx.objectStore('photos').delete(row.id!)
+        await forget(tx, row.id!)
         return undefined
       }
       case 'PUT /items/:id/photo': {
@@ -217,6 +348,16 @@ async function answer(method: string, path: string, body: unknown): Promise<unkn
         await result(tx.objectStore('photos').put({ itemId: row.id!, version: row.photoVersion, url }))
         return save(tx, row)
       }
+      case 'POST /shops':
+        return finishShop(tx, body)
+      case 'GET /shops/:id':
+        return readShop(tx, id!)
+      // Nobody else's shop is ever news here; only the address is checked.
+      case 'POST /shops/:id/seen':
+        await readShop(tx, id!)
+        return undefined
+      case 'GET /items/:id/purchases':
+        return itemPurchases(tx, id!)
       default:
         throw notFound()
     }
