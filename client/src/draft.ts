@@ -19,6 +19,8 @@ export interface Row {
   cents: number
   /** The person chose the item, so the household can remember it. */
   byHand: boolean
+  /** A typed line without a price, until one is given. It can only be left out. */
+  unpriced?: boolean
 }
 
 export interface Draft {
@@ -46,10 +48,16 @@ export function draftFrom(
     requestId,
     store: receipt.store,
     boughtOn: receipt.boughtOn ?? today,
-    rows: matchReceipt(receipt.lines, items, receiptNames).map(({ line, itemId, bought }) => ({
-      key: rowKey(), text: line.text, name: newName(line.text), itemId, adding: false, bought,
-      cents: line.cents, byHand: false,
-    })),
+    rows: [
+      ...matchReceipt(receipt.lines, items, receiptNames).map(({ line, itemId, bought }): Row => ({
+        key: rowKey(), text: line.text, name: newName(line.text), itemId, adding: false, bought,
+        cents: line.cents, byHand: false,
+      })),
+      ...(receipt.unused ?? []).map((text): Row => ({
+        key: rowKey(), text, name: newName(text), itemId: null, adding: false, bought: 1, cents: 0, byHand: false,
+        unpriced: true,
+      })),
+    ],
   }
 }
 

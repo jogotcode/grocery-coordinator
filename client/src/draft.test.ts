@@ -61,3 +61,12 @@ describe('the draft of a shop', () => {
     expect(newName('X'.repeat(90))).toHaveLength(80)
   })
 })
+
+describe('typed lines without a price', () => {
+  it('are unmatched rows to be completed, and are not sent until they are', () => {
+    const made = draftFrom(parseReceipt('Store A\nMilk 3.59\nBananas', '2026-12-28', { typed: true }),
+      items, {}, '2026-12-28', 'id-1')
+    expect(made.rows[1]).toMatchObject({ name: 'Bananas', text: 'Bananas', itemId: null, adding: false, unpriced: true })
+    expect(shopBody(made, items)).toMatchObject({ lines: [{ itemId: '1' }], added: [] })
+  })
+})

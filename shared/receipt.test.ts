@@ -337,3 +337,37 @@ describe('matchReceipt numbers', () => {
     expect(matchReceipt([line('YOGURT', 1, 999), line('YOGURT', 1, 999)], list, {})[0]!.bought).toBe(999)
   })
 })
+
+describe('a receipt that was typed in', () => {
+  const typed = (...rows: string[]) => parseReceipt(['Store A', ...rows].join('\n'), TODAY, { typed: true })
+
+  it('takes a price without both decimals at the end of a line', () => {
+    expect(typed('Eggs 4', 'Bread 2.5', 'Jam $3', 'Milk x2 7.18', 'Rice x2 5', 'Tea 1,5').lines).toEqual([
+      line('Eggs', 400), line('Bread', 250), line('Jam', 300), line('Milk', 718, 2), line('Rice', 500, 2),
+      line('Tea', 150),
+    ])
+    expect(typed('Eggs 4').unused).toEqual([])
+  })
+
+  it('leaves a count, a date and a number inside a name as they are', () => {
+    const made = typed('Jam 2.00', 'Soap x 2', 'Dec 28 2026', '12/28/2026 10:15', 'Item #12', 'Aisle 5 oats')
+    expect(made.lines).toEqual([line('Jam', 200)])
+    expect(made.unused).toContain('Soap x 2')
+    expect(made.boughtOn).toBe('2026-12-28')
+  })
+
+  it('lists the lines it could not use, but not the store, the date, totals or payment', () => {
+    const made = typed('Milk 3.59', 'Eggs', 'Gold bar 20000', '12/28/2026', 'Tax 0.20', 'Visa', 'Total 3.79', 'Thank you')
+    expect(made.unused).toEqual(['Eggs', 'Gold bar 20000'])
+  })
+
+  it('does not list a name that a count under it prices', () => {
+    expect(typed('Limes', '2 @ 0.50 1.00').unused).toEqual([])
+  })
+
+  it('stays as strict as before for what the camera read', () => {
+    const read = parseReceipt('Store A\nMilk 3.59\nEggs 4\nBread 2.5', TODAY)
+    expect(read.lines).toEqual([line('Milk', 359)])
+    expect(read).not.toHaveProperty('unused')
+  })
+})

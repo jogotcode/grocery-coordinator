@@ -65,6 +65,8 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
   }
 
   function addIt(row: Row) {
+    // Without a price it cannot be sent, so that is asked for first.
+    if (row.unpriced) return setEditing({ row, how: 'edit' })
     flushSync(() => setRows((all) => all.map((one) => (one.key === row.key ? { ...one, adding: true } : one))))
     focusRow(row.key)
   }
@@ -124,7 +126,8 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
                       <div className="loose-text">
                         <div className="loose-name">{row.name}</div>
                         <div className="loose-note">
-                          Not on your list · {formatCents(row.cents)}{row.bought > 1 && ` · ${row.bought} bought`}
+                          Not on your list · {row.unpriced ? 'No price' : formatCents(row.cents)}
+                        {row.bought > 1 && ` · ${row.bought} bought`}
                         </div>
                       </div>
                       <button type="button" className="pill" aria-label={`Add it: ${row.name}`} onClick={() => addIt(row)}>

@@ -269,3 +269,31 @@ test('the summary takes the focus, and fits at 320 px', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'You finished a shop' })).toBeFocused()
   expect(await page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')).toBe(0)
 })
+
+test('typed lines that could not be used are listed, to be completed', async ({ page }) => {
+  await household(page)
+  const bodies = sent(page)
+  await typeIn(page, 'Store A\nMilk x2 7.18\nEggs 4\nBananas\nJam')
+  await expect(tile(page, 'Milk')).toContainText('2 bought')
+  const loose = page.getByRole('list', { name: 'Lines not on your list' }).getByRole('listitem')
+  await expect(loose).toHaveText([/^Eggs.*\$4\.00/, /^Bananas.*No price/, /^Jam.*No price/])
+
+  // Adding one asks for its price first.
+  await page.getByRole('button', { name: 'Add it: Jam' }).click()
+  await expect(dialog(page).getByLabel('Price paid')).toHaveValue('')
+  await save(page)
+  await expect(dialog(page).getByRole('alert')).toHaveText('Enter a price from 0 to 10,000.00, like 3.59.')
+  await dialog(page).getByLabel('Price paid').fill('2.5')
+  await save(page)
+  await expect(tile(page, 'Jam')).toContainText('$2.50')
+
+  await page.getByRole('button', { name: 'Match to an item: Bananas' }).click()
+  await dialog(page).getByLabel('Which item').selectOption({ label: 'Bananas' })
+  await dialog(page).getByLabel('Price paid').fill('1.49')
+  await save(page)
+  await expect(tile(page, 'Bananas')).toContainText('$1.49')
+  await finish(page).click()
+  await expect(page).toHaveURL(/\/shop\//)
+  expect(bodies[0].lines).toHaveLength(2)
+  expect(bodies[0].added).toEqual([{ name: 'Jam', bought: 1, cents: 250 }])
+})

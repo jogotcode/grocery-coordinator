@@ -22,7 +22,7 @@ export function LineDialog({ how, row, items, onSave, onTakeOff, onClose }: {
   const [choice, setChoice] = useState(row.itemId ?? (how === 'match' ? '' : NEW))
   const [name, setName] = useState(row.name)
   const [bought, setBought] = useState(row.bought)
-  const [price, setPrice] = useState(how === 'add' ? '' : dollars(row.cents))
+  const [price, setPrice] = useState(how === 'add' || row.unpriced ? '' : dollars(row.cents))
   const [error, setError] = useState('')
   const which = useId()
   const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name))
@@ -46,6 +46,7 @@ export function LineDialog({ how, row, items, onSave, onTakeOff, onClose }: {
       name: itemId === null ? typed : row.name,
       bought,
       cents,
+      unpriced: false,
       byHand: itemId !== null && (row.byHand || itemId !== row.itemId),
     })
   }

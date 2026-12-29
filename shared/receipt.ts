@@ -6,7 +6,13 @@ import { MAX_QUANTITY } from './rules.js'
 import type { Item } from './types.js'
 
 export interface ReceiptLine { text: string; quantity: number | null; weighed: boolean; cents: number }
-export interface Receipt { store: string; boughtOn: string | null; lines: ReceiptLine[] }
+export interface Receipt {
+  store: string
+  boughtOn: string | null
+  lines: ReceiptLine[]
+  /** Of a typed text only: the lines that nothing came of, as they were typed. */
+  unused?: string[]
+}
 export interface Match { line: ReceiptLine; itemId: string | null; bought: number }
 
 const MAX_STORE = 60
@@ -70,6 +76,17 @@ function splitUnit(row: string): Unit | null {
   }
   const total = splitPrice(tidy(row.slice(found.index + found[0].length)))
   return { ...spec, name: tidy(row.slice(0, found.index)), total: total?.cents ?? null }
+}
+
+/** A number at the end of a typed line: "Eggs 4", "Bread 2.5". Not a count ("x 2", "qty 2", "2 for 5"). */
+const SHORT_PRICE =
+  /^(.*[A-Za-z].*?)(?<!(?:^|\s)[x×]|@|\bqty:?|\bat|\bfor)\s+\$?\s?(\d{1,4})(?:[.,](\d?))?$/i
+
+/** People type prices more loosely than stores print them. A date is left as it is. */
+function typedPrice(row: string): string {
+  if (splitPrice(row) || findDate([row], '9999-12-31')) return row
+  return row.replace(SHORT_PRICE, (_all, name: string, whole: string, part = '') =>
+    `${name} ${whole}.${part.padEnd(2, '0')}`)
 }
 
 // ---- Names ----
@@ -159,8 +176,9 @@ const MARGIN = /^(?:(?:\S|\S*[*#%]\S*) +)+/
 
 // ---- Store and date ----
 
-function findStore(rows: string[]): string {
-  for (const row of rows.slice(0, 8)) {
+/** The store, and the row it was read from. */
+function findStore(rows: string[]): { store: string; at: number } {
+  for (const [at, row] of rows.slice(0, 8).entries()) {
     if (splitPrice(row)) break
     const name = row
       .replace(/^.*\|\s*(?=(?:.*[A-Za-z]){3})/, '')
@@ -171,9 +189,9 @@ function findStore(rows: string[]): string {
     const letters = signs.replace(/[^A-Za-z]/g, '').length
     if (letters < 3 || letters < signs.length * 0.6) continue
     if (/^\d|\d{3}[-. )]+\d{4}|\breceipt\b|^welcome\b|^thank/i.test(name)) continue
-    return name.replace(/(?: +[a-z|])+$/, '').slice(0, MAX_STORE).trim()
+    return { store: name.replace(/(?: +[a-z|])+$/, '').slice(0, MAX_STORE).trim(), at }
   }
-  return ''
+  return { store: '', at: -1 }
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -225,7 +243,8 @@ function dropLineNumbers(rows: string[]): string[] {
 
 const fits = (spec: Spec, cents: number) => spec.expected !== null && Math.abs(spec.expected - cents) <= 1
 
-function readLines(rows: string[]): ReceiptLine[] {
+/** `unused` collects the places of rows that name something, or cost something, and made no line. */
+function readLines(rows: string[], unused = new Set<number>()): ReceiptLine[] {
   const lines: ReceiptLine[] = []
   /** The line made by the row just above, if that row was an item. */
   let above = null as ReceiptLine | null
@@ -233,6 +252,7 @@ function readLines(rows: string[]): ReceiptLine[] {
   let waiting: { spec: Spec; above: ReceiptLine | null } | null = null
   /** A name on a row of its own, for a count or weight under it to price. */
   let pendingName = ''
+  let pendingAt = -1
   /** A void said on a row of its own. */
   let voiding = null as { before: boolean } | null
 
@@ -249,7 +269,7 @@ function readLines(rows: string[]): ReceiptLine[] {
   const remove = (index: number) => { if (index >= 0) lines.splice(index, 1) }
 
   const add = (name: string, cents: number, spec: Spec | null) => {
-    if (!isName(name) || cents > MAX_CENTS) return
+    if (!isName(name) || cents > MAX_CENTS) return void unused.add(at)
     if (voiding) {
       const { before } = voiding
       voiding = null
@@ -270,7 +290,9 @@ function readLines(rows: string[]): ReceiptLine[] {
     above = line
   }
 
-  for (const row of rows) {
+  let at = 0
+  for (const [place, row] of rows.entries()) {
+    at = place
     const previous = above
     const named = pendingName
     above = null
@@ -282,6 +304,7 @@ function readLines(rows: string[]): ReceiptLine[] {
       if (isName(name)) {
         add(name, unit.total ?? unit.expected!, unit)
       } else if (unit.total !== null && named) {
+        unused.delete(pendingAt)
         add(named, unit.total, unit)
       } else if (previous && fits(unit, unit.total ?? previous.cents)) {
         give(previous, unit)
@@ -325,7 +348,11 @@ function readLines(rows: string[]): ReceiptLine[] {
       continue
     }
     if (!price) {
-      if (name.replace(/[^A-Za-z]/g, '').length >= 3 && !NOT_ITEM.test(words)) pendingName = name
+      if (name.replace(/[^A-Za-z]/g, '').length >= 3 && !NOT_ITEM.test(words)) {
+        pendingName = name
+        pendingAt = at
+      }
+      if (isName(name) && !NOT_ITEM.test(words) && !ONLY_TOLD.test(words)) unused.add(at)
       continue
     }
     if (ONLY_TOLD.test(words) || NOT_ITEM.test(words)) continue
@@ -354,10 +381,17 @@ function readLines(rows: string[]): ReceiptLine[] {
   return lines
 }
 
-export function parseReceipt(text: string, today: string): Receipt {
+/** Text read by a camera is taken strictly; text that was typed means every line of it. */
+export function parseReceipt(text: string, today: string, { typed = false } = {}): Receipt {
   // A "V" is often seen as its two strokes.
-  const rows = text.replace(/\\[J\/](?=[A-Za-z])/g, 'V').split(/\r?\n/).map(tidy).filter(Boolean)
-  return { store: findStore(rows), boughtOn: findDate(rows, today), lines: readLines(dropLineNumbers(rows)) }
+  const written = text.replace(/\\[J\/](?=[A-Za-z])/g, 'V').split(/\r?\n/).map(tidy).filter(Boolean)
+  const rows = typed ? written.map(typedPrice) : written
+  const { store, at } = findStore(rows)
+  const unused = new Set<number>()
+  const receipt = { store, boughtOn: findDate(rows, today), lines: readLines(dropLineNumbers(rows), unused) }
+  if (!typed) return receipt
+  const left = [...unused].filter((place) => place !== at && !findDate([rows[place]!], '9999-12-31'))
+  return { ...receipt, unused: left.sort((a, b) => a - b).map((place) => written[place]!) }
 }
 
 // ---- Matching ----

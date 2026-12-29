@@ -63,9 +63,9 @@ function createScan(owner: string | null) {
   }
 
   /** Makes a draft of the text, if it has any priced line. */
-  function use(text: string, data: ListData, nothing: string) {
+  function use(text: string, data: ListData, nothing: string, typed = false) {
     const today = localDay()
-    const receipt = parseReceipt(text, today)
+    const receipt = parseReceipt(text, today, { typed })
     if (!receipt.lines.length) return set({ progress: null, error: nothing })
     set({ ...EMPTY, draft: draftFrom(receipt, data.items, data.receiptNames, today, newId()) })
   }
@@ -103,7 +103,7 @@ function createScan(owner: string | null) {
     type: (typed: string | null) => set({ typed, error: '' }),
     useTyped(data: ListData) {
       set({ error: '' })
-      use(state.typed ?? '', data, NO_TYPED_PRICES)
+      use(state.typed ?? '', data, NO_TYPED_PRICES, true)
     },
     change(change: (draft: Draft) => Draft) {
       if (!state.draft || state.sent) return
