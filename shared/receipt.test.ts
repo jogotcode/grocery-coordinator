@@ -153,14 +153,28 @@ describe('quantities', () => {
 
 describe('discounts and voids', () => {
   it.each([
-    'COUPON 1.00-', 'COUPON -1.00', 'MFR CPN -$1.00', 'Member Savings 1.00', 'STORE DISCOUNT (1.00)', '000123 /445566 1.00-',
+    'COUPON 1.00-', 'COUPON -1.00', 'MFR CPN -$1.00', 'Member Savings 1.00', 'ITEM DISCOUNT (1.00)', '000123 /445566 1.00-',
+    'MFR COUPON YOGURT 1.00', 'INSTANT SAVINGS 1.00', 'Target Coupon 50% 1.00', 'PROMO 1.00',
   ])('takes %s off the item above', (row) => {
     expect(read('MILK 3.00', 'BREAD 3.00', row)).toEqual([line('MILK', 300), line('BREAD', 200)])
   })
 
-  it('never goes below nothing, and leaves alone what is only told', () => {
-    expect(read('GUM 0.50', 'COUPON 1.00-')).toEqual([line('GUM', 0)])
+  it('can make an item free, and leaves alone what is only told', () => {
+    expect(read('GUM 1.00', 'COUPON 1.00-')).toEqual([line('GUM', 0)])
     expect(read('COUPON 1.00-', 'MILK 3.00', 'You Saved 1.00', 'Regular Price 4.00')).toEqual([line('MILK', 300)])
+  })
+
+  it.each([
+    'COUPON 5.00-', 'STORE COUPON 1.00-', 'ORDER DISCOUNT 1.00-', 'BASKET SAVINGS 1.00', 'STORE DISCOUNT (1.00)',
+    '$5 OFF TOTAL COUPON 1.00-', 'TRANSACTION DISCOUNT -1.00',
+  ])('changes no item for %s, which is not about the one above', (row) => {
+    expect(read('MILK 3.00', 'BREAD 3.00', row)).toEqual([line('MILK', 300), line('BREAD', 300)])
+  })
+
+  it.each([
+    'PROMO PACK GUM', 'SAVINGS BOND CEREAL', 'DISCOUNT DOG TREATS', 'COUPON ORGANIZER', 'MARKDOWN NOTEBOOK',
+  ])('keeps %s, a product named like a discount', (name) => {
+    expect(read('MILK 3.00', `${name} 1.99`)).toEqual([line('MILK', 300), line(name, 199)])
   })
 
   it.each([
@@ -192,6 +206,23 @@ describe('lines that are not items', () => {
       'TAX 0.52', 'CASH 20.00', 'CHANGE DUE 1.00', 'VISA 4.00', 'DEBIT TEND 4.00', 'EBT FOOD 2.00', 'LOYALTY CARD 0.00',
       'REWARDS 1.00', 'BOTTLE DEPOSIT 0.10', 'CRV 0.05', 'BAG FEE 0.10', '3 ITEMS SOLD', 'PH 555-010-0100', '100 Example St',
     )).toEqual([])
+  })
+
+  it.each([
+    'SNAP PEAS', 'SNAP BEANS', 'TENDER CHICKEN', 'TENDER BEEF STRIPS', 'TEND SKIN LOTION', 'VISA GIFT CARD', 'PHONE CHARGER',
+    'THANK YOU CARD', 'THANK YOU NOTES', 'ACCOUNT BOOK', 'POINTS OF ORIGIN TEA', 'MASTERCARD GIFT CARD', 'AMEX GIFT CARD',
+    'CREDIT UNION PEN', 'CASH BOX', 'CHANGE PURSE', 'DEPOSIT SLIPS',
+  ])('keeps %s, which starts like a payment line', (name) => {
+    expect(read(`${name} 2.99`)).toEqual([line(name, 299)])
+  })
+
+  it.each([
+    'SNAP', 'SNAP TEND', 'SNAP BALANCE', 'SNAP EBT', 'SNAP PURCHASE', 'SNAP FOOD', 'TENDER', 'TENDERED', 'TENDER AMOUNT',
+    'TEND', 'VISA', 'VISA CREDIT', 'VISA DEBIT TEND', 'VISA **** 1234', 'MASTERCARD TEND', 'AMEX', 'AMERICAN EXPRESS',
+    'PHONE', 'THANK YOU', 'THANK YOU FOR SHOPPING', 'ACCOUNT #', 'ACCOUNT NUMBER', 'ACCOUNT ****1234', 'POINTS',
+    'POINTS EARNED', 'POINTS BALANCE',
+  ])('skips the payment line %s', (words) => {
+    expect(read(`${words} 2.99`)).toEqual([])
   })
 
   it('keeps items whose names merely sound like them', () => {
@@ -242,6 +273,9 @@ describe('matchReceipt names', () => {
     ['PNT BTR 16OZ', 'Peanut butter'], ['STRAWBERRY 1LB', 'Strawberries'], ['ROMA TOMATOES', 'Tomatoes'], ['RED GRAPES', 'Grapes'],
     ['BANAMA', 'Bananas'], ['SPAGETTI', 'Spaghetti'], ['YOGURT', 'Yoghurt'], ['M1LK', 'Milk'], ['HALF AND HALF', 'Half and half'],
     ['CHARMIN TOILET TISS', 'Toilet paper'], ['MILK HALF GAL', 'Milk'], ['BOUNTY', 'Bounty'],
+    ['BROCC0LI', 'Broccoli'], ['LERNON', 'Lemon'], ['CUCUMBFR', 'Cucumber'], ['SIMPLY NATURE MILK', 'Milk'],
+    ['SIMPLE TRUTH MILK', 'Milk'], ['GOOD & GATHER MILK', 'Milk'], ['FRIENDLY FARMS MILK', 'Milk'], ['TRADER JOES MILK', 'Milk'],
+    ['LAND O LAKES BUTTER', 'Butter'], ['SIMPLY ORANGE', 'Simply Orange'],
   ])('%s is %s', (text, name) => {
     expect(found(text, name, 'Coffee filters')).toBe(name)
   })
@@ -250,6 +284,8 @@ describe('matchReceipt names', () => {
     ['PEANUT BUTTER', 'Butter'], ['BUTTER', 'Peanut butter'], ['MILK CHOCOLATE', 'Milk'], ['MILK', 'Milk chocolate'],
     ['EGGPLANT', 'Eggs'], ['APPLE JUICE', 'Apples'], ['PINEAPPLE', 'Apples'], ['BANANA BREAD', 'Bananas'], ['SWEET POTATO', 'Potatoes'],
     ['ICE CREAM', 'Cream'], ['ALMOND MILK', 'Milk'], ['MILK', 'Almond milk'], ['MILK', 'Organic milk'], ['SKIM MILK', '2% milk'],
+    ['PERCH', 'Peaches'], ['SHERRY', 'Cherries'], ['WAFER', 'Water'], ['SIMPLY ORANGE', 'Oranges'],
+    ['SIMPLE SYRUP', 'Maple syrup'], ['MILK', 'Simple milk'], ['ORANGE', 'Simply Orange'], ['NATURE VALLEY', 'Valley'],
     ['1% MILK', '2% milk'], ['PEAR', 'Peas'], ['RICE', 'Ice'], ['BROWN SUGAR', 'Sugar'], ['BLACK BEANS', 'Green beans'],
   ])('%s is not %s', (text, name) => {
     expect(found(text, name)).toBeNull()

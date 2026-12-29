@@ -124,12 +124,35 @@ const keywords = (name: string) =>
 const isTotal = (words: string) =>
   /^sub ?total\b/.test(words) || /^(?:(?:order |grand )?total|balance(?: due| to pay)?|amount due)(?: usd)?$/.test(words)
 
-/** Money, payment and store lines. All are matched from the start, so "greeting card" stays. */
-const NOT_ITEM = /^(?:(?:state |sales |total )?tax(?: \d.*)?$|[a-z] (?:taxable|in tax)\b|t in tax\b|cash(?: tend| back)?$|change(?: due)?$|visa\b|mastercard\b|master card$|amex\b|american express|discover(?: card| tend)?$|debit\b|credit(?: card| purchase| tend)?$|ebt\b|snap\b|tend\b|tender\b|gift card tend|payment\b|amount tendered|card ?#|account\b|loyalty\b|points\b|fuel points|rewards?(?: card| balance| earned)?$|bottle dep|deposit$|crv\b|bag fee|number of items|total number|phone\b|store ?#|thank you)|items? sold$/
+/** What follows a card's name on a payment line, and not on a gift card that was bought. */
+const PAID = String.raw`(?:$| (?:tend|credit|debit|purchase|payment|sale|card|ending|acct|account|x*\d|x{2,}))`
+/**
+ * Money, payment and store lines. All are matched from the start, so "greeting card" stays. A word
+ * that also begins a product's name (snap peas, tender chicken, phone charger) counts only alone or
+ * before the words of a receipt.
+ */
+const NOT_ITEM = new RegExp('^(?:' + [
+  String.raw`(?:(?:state |sales |total )?tax(?: \d.*)?$|[a-z] (?:taxable|in tax)\b|t in tax\b)`,
+  String.raw`cash(?: tend| back)?$|change(?: due)?$`,
+  String.raw`(?:visa|master ?card|amex|american express)${PAID}`,
+  String.raw`discover(?: card| tend)?$|debit\b|credit(?: card| purchase| tend)?$|ebt\b`,
+  String.raw`snap(?:$| (?:tend|balance|bal\b|ebt|purchase|payment|benefit|food$|food (?:tend|bal|stamp)|\d))`,
+  String.raw`tend(?:$| \d)|tender(?:ed)?(?:$| (?:amount|type|change|\d))|gift card tend|payment\b|amount tendered`,
+  String.raw`card ?#|account ?(?:$|#|number|no\b|bal|ending|type|x*\d|x{2,})`,
+  String.raw`loyalty\b|points(?:$| (?:\d|earned|balance|redeemed|total|this|summary|available|to\b))|fuel points`,
+  String.raw`rewards?(?: card| balance| earned)?$|bottle dep|deposit$|crv\b|bag fee|number of items|total number`,
+  String.raw`phone(?:$| (?:\d|number|no\b))|store ?#|thank you(?! (?:card|note))`,
+].join('|') + String.raw`)|items? sold$`)
 
 /** Said about a price, and already part of it. */
 const ONLY_TOLD = /you save|you saved|\bsaved\b|total (?:savings|discount|coupons)|savings (?:summary|total)|^reg(?:ular)? (?:price|retail)|^was\b|your savings/
-const TAKEN_OFF = /coupon|\bcpn\b|savings|discount|\bpromo\b|markdown|price cut/
+/**
+ * A discount printed without a minus: the word ends the name, or a coupon says whose it is.
+ * "Promo pack gum" and "coupon organizer" are things that were bought.
+ */
+const TAKEN_OFF = /(?:coupons?|\bcpns?|savings|discount|\bpromo(?:tion)?|markdown|price cut)(?: off| #| \d\S*)*$|^(?:(?:mfr|mfg|manufacturer|store|digital|vendor) )+(?:coupon|cpn)\b|^cpn\b/
+/** A discount on everything bought, not on the item above. */
+const WHOLE_ORDER = /\b(?:order|store|basket|total|transaction)\b/
 const VOID = /\bvoid(?:ed)?\b/
 /** Creases and edges read as single signs before the words of a row. */
 const MARGIN = /^(?:(?:\S|\S*[*#%]\S*) +)+/
@@ -317,7 +340,8 @@ function readLines(rows: string[]): ReceiptLine[] {
         voiding = null
       } else {
         const last = lines.at(-1)
-        if (last) last.cents = Math.max(0, last.cents - cents)
+        // One that is more than the item cost, or for the whole shop, is taken off no item.
+        if (last && cents <= last.cents && !WHOLE_ORDER.test(words)) last.cents -= cents
         above = previous
       }
       continue
@@ -357,12 +381,28 @@ for (const [full, shorts] of Object.entries({
 }
 SHORT.wht = 'white'
 
-/** Store and maker names: more of them on a receipt line does not make it another thing. */
-const BRANDS = new Set((
-  'gv great value ks kirkland signature sig kro kroger simple truth gg good gather nb publix heb hcf tj trader joes ' +
-  'mm market pantry lucerne tillamook bounty charmin clorox glad dawn tide gain dole chiquita horizon oroweat ' +
-  'barilla chobani folgers land o lakes kraft heinz friendly farms simply nature'
-).split(' '))
+/**
+ * Store and maker names: more of them on a receipt line does not make it another thing. Those of
+ * more than one word only count whole, so "simply orange" (juice) and "simple syrup" keep theirs.
+ * Written as `wordsOf` leaves them, in the singular.
+ */
+const BRANDS = [
+  'gv', 'great value', 'ks', 'kirkland', 'signature', 'sig', 'kro', 'kroger', 'simple truth', 'simply nature', 'gg',
+  'good gather', 'nb', 'publix', 'heb', 'hcf', 'tj', 'trader jo', 'trader joe', 'trader joe s', 'mm', 'market pantry', 'lucerne',
+  'tillamook', 'bounty', 'charmin', 'clorox', 'glad', 'dawn', 'tide', 'gain', 'dole', 'chiquita', 'horizon', 'oroweat',
+  'barilla', 'chobani', 'folger', 'land o lake', 'kraft', 'heinz', 'friendly farm',
+].map((brand) => brand.split(' '))
+
+/** For each word, whether it is part of a store's or maker's name. */
+function brandWords(words: string[]): boolean[] {
+  const branded = words.map(() => false)
+  for (let at = 0; at < words.length; at++) {
+    for (const brand of BRANDS) {
+      if (brand.every((word, i) => words[at + i] === word)) branded.fill(true, at, at + brand.length)
+    }
+  }
+  return branded
+}
 
 /** Extra words that leave a receipt line the same thing to shop for. */
 const DESCRIBES = new Set((
@@ -400,9 +440,28 @@ function wordsOf(text: string): string[] {
   return words.map((word, index) => word === 'tissue' && words[index - 1] === 'toilet' ? 'paper' : word)
 }
 
-/** One letter wrong, missing or added. */
+/** Signs the camera takes for one another. */
+const LOOK_ALIKES: [string, string][] = [
+  ['0', 'o'], ['1', 'i'], ['1', 'l'], ['i', 'l'], ['5', 's'], ['8', 'b'], ['6', 'g'], ['2', 'z'],
+  ['rn', 'm'], ['n', 'm'], ['vv', 'w'], ['cl', 'd'],
+]
+
+/** `b` is `a` with one sign, or pair of signs, read for its look-alike. */
+const misread = (a: string, b: string) => LOOK_ALIKES.some(([x, y]) =>
+  [[x, y], [y, x]].some(([from, to]) => {
+    for (let at = a.indexOf(from!); at >= 0; at = a.indexOf(from!, at + 1)) {
+      if (a.slice(0, at) + to + a.slice(at + from!.length) === b) return true
+    }
+    return false
+  }))
+
+/**
+ * One letter wrong, missing or added. Shorter words are too often other words (perch and peach,
+ * wafer and water), so for them only a look-alike counts.
+ */
 function oneOff(a: string, b: string): boolean {
   if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false
+  if (a.length < 7 || b.length < 7) return misread(a, b)
   let i = 0
   while (i < a.length && a[i] === b[i]) i++
   const [skipA, skipB] = a.length === b.length ? [1, 1] : a.length > b.length ? [1, 0] : [0, 1]
@@ -411,20 +470,22 @@ function oneOff(a: string, b: string): boolean {
 
 /** How well an item fits a line: more of its words first, then exact spelling. -1: not at all. */
 function score(line: string[], name: string[]): number {
-  const own = name.filter((word) => !BRANDS.has(word))
+  const branded = brandWords(name)
+  const own = name.filter((_word, index) => !branded[index])
   const wanted = own.length ? own : name
   if (!wanted.length) return -1
-  const left = [...line]
+  const ofBrand = brandWords(line)
+  const left = line.map((word, index) => ({ word, brand: ofBrand[index]! }))
   let exact = 0
   for (const word of wanted) {
-    let at = left.indexOf(word)
+    let at = left.findIndex((other) => other.word === word)
     if (at >= 0) exact += 1
-    else at = left.findIndex((other) => oneOff(word, other))
+    else at = left.findIndex((other) => oneOff(word, other.word))
     if (at < 0) return -1
     left.splice(at, 1)
   }
   const allowed = new Set(wanted.flatMap((word) => DESCRIBES_ONLY[word]?.split(' ') ?? []))
-  const same = left.every((word) => BRANDS.has(word) || DESCRIBES.has(word) || allowed.has(word) || /^\d+%$/.test(word))
+  const same = left.every(({ word, brand }) => brand || DESCRIBES.has(word) || allowed.has(word) || /^\d+%$/.test(word))
   return same ? wanted.length * 100 + exact : -1
 }
 
