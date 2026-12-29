@@ -15,7 +15,7 @@ const table = (rows: Record<string, string>, by = /\s+/) =>
 const SHORT_FOR: Record<string, string> = {
   apple: 'apl appl', avocado: 'avcdo avcd avoc avo avacado', banana: 'bnna bnnas banan bnn', beef: 'bf', blueberry: 'blubry blueb blbry',
   boneless: 'bnls bnlss', bread: 'brd', breast: 'brst bst', broccoli: 'broc brocc brocoli', butter: 'btr butr', carrot: 'crt carr',
-  cheese: 'chs chz chse', chicken: 'chkn chk chckn chic ckn chik', chocolate: 'choc chocl chc', cleaner: 'clnr clner', coffee: 'coff cof',
+  cheese: 'chs chz chse', chicken: 'chkn chk chckn chic ckn chik chix', chocolate: 'choc chocl chc', cleaner: 'clnr clner', coffee: 'coff cof',
   cracker: 'crkr crkrs', cream: 'crm', cucumber: 'cuc cuke cucum', detergent: 'det deterg detrgnt', frozen: 'frz frzn', green: 'grn',
   ground: 'grnd grd', juice: 'jce juc jc', large: 'lg lrg lge', laundry: 'lndry laund', lemon: 'lmn lem', lettuce: 'lett ltc letuce',
   milk: 'mlk', onion: 'onn onin', 'orange juice': 'oj', orange: 'orng orge', organic: 'org og orgnc organ', paper: 'ppr papr',
@@ -29,8 +29,8 @@ const SHORT_FOR: Record<string, string> = {
   extra: 'xtra xt', virgin: 'vrgn', 'extra virgin': 'ev xv', steak: 'stk', stock: 'stk', stick: 'stk',
   'low fat': 'lf', 'fat free': 'ff nf', 'less sodium': 'ls', 'reduced fat': 'rf', 'gluten free': 'gf', package: 'pkg pkgd', bunch: 'bnch bch',
   salt: 'slt', salted: 'slt sltd', unsalted: 'unslt unsltd', black: 'blk', brown: 'brn', red: 'rd', mozzarella: 'mozz mozza', parmesan: 'parm', parmigiano: 'parm', chunk: 'chnk', sparkling: 'sprkl spark', 'all purpose': 'ap',
-  zucchini: 'zuke zuc', family: 'fam', seedless: 'sdls sdlss', pepper: 'pepr', sausage: 'saus', salad: 'sld', shampoo: 'shmp',
-  sandwich: 'sand sndwch', flour: 'flr', sugar: 'sgr sug', half: 'hf hlf', bacon: 'bcn', 'peanut butter jelly': 'pbj', food: 'fd', dish: 'dsh',
+  zucchini: 'zuke zuc', family: 'fam', seedless: 'sdls sdlss', pepper: 'pepr', sausage: 'saus ssg', salad: 'sld', shampoo: 'shmp',
+  sandwich: 'sand sndwch', flour: 'flr', sugar: 'sgr sug', half: 'hf hlf', grape: 'grp', bacon: 'bcn', 'peanut butter jelly': 'pbj', food: 'fd', dish: 'dsh',
   'heavy whipping cream': 'hwc', 'ice cream': 'icecream', ribeye: 'rbye', seltzer: 'seltz', roast: 'rst', pork: 'prk',
   turkey: 'trky tky', vanilla: 'van vnl', cinnamon: 'cinn', garlic: 'grlc', mushroom: 'mush shroom',
   italian: 'ital itl', french: 'fr frnch', skim: 'skm', soup: 'sp', soap: 'sp', bean: 'bn', bun: 'bn', crushed: 'crshd', diced: 'dcd', thin: 'thn', ham: 'hm',
@@ -187,7 +187,7 @@ export const STORE_BRANDS = new Set(list(`
 export const UNITS = list(`oz lb lbs ct pk ml kg g gm l lt ga gl qt pt in`)
 export const SIZE = /^\d+(?:x\d+)?(?:oz|z|floz|lbs?|ct|pk|pack|count|gal|ga|gl|l|lt|ltr|ml|kg|g|gm|qt|pt|dz|doz|rl|roll|ea|pc|sf|ft|in|sht)?$/
 export const SIZE_WORDS = new Set([
-  ...UNITS, ...list('gal gallon ltr floz fl dz doz dozen count and the of with pint liter rl sz pkt qty ea pc xl xxl oz z'),
+  ...UNITS, ...list('gal gallon hg ltr floz fl dz doz dozen count and the of with pint liter rl sz pkt qty ea pc xl xxl oz z'),
 ])
 
 /** Bought by the piece, so named in the plural. */
