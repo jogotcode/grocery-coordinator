@@ -42,7 +42,7 @@ describe('an amount as a quantity', () => {
   })
 
   it('takes one for anything else', () => {
-    for (const amount of ['', '1 cup', '2 cans', 'a pinch', 'to taste', '2-3', '200g', '1/0', '1.000,5']) {
+    for (const amount of ['', '1 cup', '2 cans', 'a pinch', 'to taste', '2-3 cups', '200g', '1/0', '1.000,5', '1 dozen']) {
       expect(quantityFor(amount), amount).toBe(1)
     }
   })
@@ -155,5 +155,117 @@ describe('the limits of a recipe', () => {
     ] as const) expect(problem(over), JSON.stringify(over).slice(0, 80)).toBe(message)
     expect(checkRecipe(null)).toHaveProperty('problem')
     expect(problem({ ingredients: Array(50).fill(one), steps: Array(50).fill('x'.repeat(500)) })).toBeNull()
+  })
+})
+
+describe('many recipes against a long list', () => {
+  it('is quick enough for every poll', () => {
+    const items = Array.from({ length: 150 }, (_, n) => item(`Thing number ${n}`, n % 2))
+    const recipes = Array.from({ length: 200 }, (_, r) =>
+      Array.from({ length: 12 }, (_, n) => ({ name: `ingredient ${r} ${n}`, amount: '1' })))
+    const before = performance.now()
+    for (const ingredients of recipes) {
+      toBuyCount(ingredients, items)
+      for (const one of ingredients.slice(0, 2)) matchItem(one.name, items)
+    }
+    expect(performance.now() - before).toBeLessThan(60)
+  })
+})
+
+describe('text that a database cannot hold', () => {
+  const lone = /\p{Cs}/u
+
+  it('is never made by cutting a long line', () => {
+    const [one] = splitIngredients(`${'x'.repeat(79)}🍅 and more`)
+    expect(one!.name).toBe('x'.repeat(79))
+    expect(lone.test(one!.name)).toBe(false)
+  })
+
+  it('is refused with a sentence', () => {
+    const good = { name: 'Soup', ingredients: [{ name: 'Leeks', amount: '2' }], steps: ['Boil.'] }
+    for (const over of [
+      { name: 'a\ud83c' }, { ingredients: [{ name: '\udf45', amount: '' }] },
+      { ingredients: [{ name: 'a', amount: '\ud83c' }] }, { steps: ['boil \ud83c'] },
+    ]) expect(checkRecipe({ ...good, ...over }), JSON.stringify(over)).toHaveProperty('problem')
+    expect(checkRecipe({ ...good, name: 'Soup 🍅' })).toHaveProperty('recipe')
+  })
+})
+
+describe('more pasted measures', () => {
+  it('parts them from the name', () => {
+    for (const [line, name, amount] of [
+      ['2 tablespoons (30 ml) olive oil', 'olive oil', '2 tablespoons'], ['1 cup (240 ml) milk', 'milk', '1 cup'],
+      ['1 can (14 oz) tomatoes', 'tomatoes', '1 can (14 oz)'], ['1 dozen eggs', 'eggs', '1 dozen'],
+      ['1 quart stock', 'stock', '1 quart'], ['2 pints milk', 'milk', '2 pints'], ['1 gallon water', 'water', '1 gallon'],
+      ['1 c. flour', 'flour', '1 c.'], ['1 T sugar', 'sugar', '1 T'], ['1 t salt', 'salt', '1 t'],
+      ['2 x 400g tins tomatoes', 'tomatoes', '2 x 400g tins'],
+    ]) expect(parseIngredient(line!), line).toEqual({ name, amount })
+    expect(parseIngredient('2 T-bone steaks')).toEqual({ name: 'T-bone steaks', amount: '2' })
+  })
+})
+
+describe('size and preparation words', () => {
+  const items = [item('Eggs', 0), item('Parsley', 1), item('Onion', 0), item('Beef', 0), item('Cream', 0),
+    item('Butter', 0), item('Tomatoes', 0), item('Spinach', 0)]
+  const found = (name: string, amount = '') => matchItem(name, items, amount)?.name
+
+  it('do not keep an ingredient from being the household\'s item', () => {
+    expect(found('large eggs')).toBe('Eggs')
+    expect(found('extra-large eggs')).toBe('Eggs')
+    expect(found('chopped fresh parsley')).toBe('Parsley')
+    expect(found('onion, diced')).toBe('Onion')
+    expect(found('onion, finely chopped')).toBe('Onion')
+    expect(found('parsley (chopped)')).toBe('Parsley')
+    expect(found('softened butter')).toBe('Butter')
+    expect(found('baby spinach')).toBe('Spinach')
+    expect(matchItem('baby spinach', [...items, item('Baby spinach', 0)])?.name).toBe('Baby spinach')
+    expect(matchItem('eggs', [item('Large eggs', 0)])?.name).toBe('Large eggs')
+    expect(ingredientState('large eggs', items, new Set())).toBe('At home')
+  })
+
+  it('but words that make it another thing still do', () => {
+    for (const name of [
+      'dried parsley', 'canned tomatoes', 'ground beef', 'sour cream', 'green onion', 'peanut butter',
+      'crushed tomatoes', 'minced beef', 'onion, dried', 'extra virgin eggs',
+    ]) expect(found(name), name).toBeUndefined()
+    expect(found('diced tomatoes', '1 can')).toBeUndefined()
+    expect(matchItem('spinach', [item('Baby spinach', 0)])).toBeUndefined()
+  })
+
+  it('are left out of the name of an item that is added', () => {
+    const added = missing([
+      { name: 'chopped fresh parsley', amount: '' }, { name: 'large carrots', amount: '2' },
+      { name: 'carrot, grated', amount: '1' }, { name: 'baby spinach', amount: '' }, { name: 'dried basil', amount: '' },
+    ], [], new Set(), [{ name: 'Carrots', sectionId: 'veg' }])
+    expect(added.map((one) => [one.name, one.quantity, one.sectionId])).toEqual([
+      ['Parsley', 1, null], ['Carrots', 3, 'veg'], ['baby spinach', 1, null], ['dried basil', 1, null],
+    ])
+  })
+})
+
+describe('amounts that add up', () => {
+  it('takes the upper number of a range', () => {
+    for (const amount of ['2-3', '2 – 3', '2 to 3', '1 1/2 - 3']) expect(quantityFor(amount), amount).toBe(3)
+  })
+
+  it('sums one thing before rounding up', () => {
+    const twice = (a: string, b: string) =>
+      missing([{ name: 'Lemon', amount: a }, { name: 'lemons', amount: b }], [], new Set(), [])[0]!.quantity
+    expect(twice('1/2', '1/2')).toBe(1)
+    expect(twice('1/3', '2/3')).toBe(1)
+    expect(twice('1 1/2', '1 1/2')).toBe(3)
+    expect(twice('1-2', '1/2')).toBe(3)
+  })
+})
+
+describe('typed step numbers', () => {
+  it('go, also alone on a line or with no space after', () => {
+    expect(stepsFrom('Step 1\nMix.\nStep 2:\nStep 3: Bake\n1.Mix\n2.) Mix\n3)Mix\nStep 4:Rest\nSTEP 5.'))
+      .toEqual(['Mix.', 'Bake', 'Mix', 'Mix', 'Mix', 'Rest'])
+  })
+
+  it('but numbers of the step stay', () => {
+    const steps = ['2 eggs go in first', '350 degrees', '1.5 cups of water go in.', '3:30 minutes, then stir.']
+    expect(stepsFrom(steps.join('\n'))).toEqual(steps)
   })
 })

@@ -1,5 +1,5 @@
 /** A shop being checked: the receipt's lines and what the person made of them. */
-import { tidyName } from '../../shared/names.js'
+import { cut, tidyName } from '../../shared/names.js'
 import { cleanReceiptText, matchReceipt, type Receipt } from '../../shared/receipt.js'
 import { readableName } from '../../shared/receiptNames.js'
 import { ITEM_NAME, MAX_RECEIPT_TEXT, MAX_SHOP_LINES } from '../../shared/rules.js'
@@ -45,7 +45,7 @@ export interface Draft {
 export function newName(text: string) {
   const name = tidyName(text)
   const calm = name === name.toUpperCase() ? name.charAt(0) + name.slice(1).toLowerCase() : name
-  return calm.slice(0, ITEM_NAME.max).trim()
+  return cut(calm, ITEM_NAME.max).trim()
 }
 
 /** What an item made of a line is called, with the words spelled out that are known. */
