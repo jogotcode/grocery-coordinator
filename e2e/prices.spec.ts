@@ -32,6 +32,16 @@ test('an item shows its best and last price and past purchases, and nothing with
   expect([picture.width, picture.height]).toEqual([240, 240])
 })
 
+test('a free purchase is listed, and is never the best price', async ({ page }) => {
+  await startHousehold(page)
+  const item = await post(page, 'Gum', 9)
+  await buy(page, item.id, 'Store A', '2026-01-02', 0)
+  await page.goto(`/item/${item.id}`)
+  await expect(page.getByRole('region', { name: 'Last bought' })).toHaveText('Last bought$0.00Store A')
+  await expect(page.getByRole('list', { name: 'Past purchases' }).getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByRole('region', { name: 'Best price' })).toHaveCount(0)
+})
+
 test('long store names and large prices fit at 360 px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await startHousehold(page)

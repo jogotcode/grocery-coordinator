@@ -225,8 +225,8 @@ async function itemPurchases(tx: IDBTransaction, id: string): Promise<ItemPurcha
     id: String(row.id), store: row.store, boughtOn: row.boughtOn, quantity: row.quantity,
     unitCents: unitCents(row.cents, row.quantity),
   }))
-  // A tie goes to the newer one, which comes first.
-  const best = all.reduce<Purchase | null>((low, one) => (low && low.unitCents <= one.unitCents ? low : one), null)
+  // A tie goes to the newer one, which comes first. One that came free is not a price to compare with.
+  const best = all.filter((one) => one.unitCents > 0).reduce<Purchase | null>((low, one) => (low && low.unitCents <= one.unitCents ? low : one), null)
   return { best, last: all[0] ?? null, purchases: all.slice(0, PURCHASES_SHOWN) }
 }
 

@@ -406,6 +406,23 @@ describe('past purchases', () => {
     expect(await purchases(a.token, milk.id)).toEqual({ best: null, last: null, purchases: [] })
   })
 
+  it('never call a free purchase the best price', async () => {
+    const a = await founder(t.app)
+    const milk = await addItem(t.app, a.token, 'Milk', 999)
+    const buy = (store: string, cents: number) => shop(a.token, { store, lines: [line(milk, 1, cents)] })
+    await buy('Free', 0)
+    let history = await purchases(a.token, milk.id)
+    expect(history.best).toBeNull()
+    expect(history.last).toMatchObject({ store: 'Free', unitCents: 0 })
+    expect(history.purchases).toHaveLength(1)
+
+    await buy('Paid', 150)
+    await buy('Free again', 0)
+    history = await purchases(a.token, milk.id)
+    expect(history.best).toMatchObject({ store: 'Paid', unitCents: 150 })
+    expect(history.purchases.map((one) => one.store)).toEqual(['Free again', 'Paid', 'Free'])
+  })
+
   it('are newest first, at most 50, with the best price over all of them', async () => {
     const a = await founder(t.app)
     const milk = await addItem(t.app, a.token, 'Milk', 999)

@@ -214,11 +214,11 @@ export async function receiptNames(db: Db, householdId: string): Promise<Record<
 async function itemPurchases(db: Db, householdId: string, itemId: string): Promise<ItemPurchases> {
   const [item] = await db.query('SELECT 1 FROM items WHERE id = $1 AND household_id = $2', [itemId, householdId])
   if (!item) throw notFound()
-  const select = async (order: string, limit: number): Promise<Purchase[]> => {
+  const select = async (order: string, limit: number, only = 'true'): Promise<Purchase[]> => {
     const rows = await db.query<{ id: string; store: string; bought_on: string; quantity: number; cents: number }>(
       `SELECT p.id, s.store, s.bought_on::text AS bought_on, p.quantity, p.cents
        FROM purchases p JOIN shops s ON s.id = p.shop_id
-       WHERE p.item_id = $1 AND s.household_id = $2
+       WHERE p.item_id = $1 AND s.household_id = $2 AND ${only}
        ORDER BY ${order} LIMIT ${limit}`,
       [itemId, householdId],
     )
@@ -232,7 +232,9 @@ async function itemPurchases(db: Db, householdId: string, itemId: string): Promi
   }
   const newest = 's.bought_on DESC, s.created_at DESC, p.id'
   const purchases = await select(newest, PURCHASES_SHOWN)
-  const [best] = await select(`round(p.cents::numeric / p.quantity), ${newest}`, 1)
+  // One that came free is listed, and is not a price to compare with.
+  const unit = 'round(p.cents::numeric / p.quantity)'
+  const [best] = await select(`${unit}, ${newest}`, 1, `${unit} > 0`)
   return { best: best ?? null, last: purchases[0] ?? null, purchases }
 }
 

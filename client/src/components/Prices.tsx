@@ -15,11 +15,11 @@ export function Prices({ itemId, quantity }: { itemId: string; quantity: number 
     return () => { left = true }
   }, [itemId, quantity])
 
-  if (!history?.best || !history.last) return null
+  if (!history?.last) return null
   return (
     <div className="prices">
       <div className="price-cards">
-        <Card id="best" title="Best price" purchase={history.best} />
+        {history.best && <Card id="best" title="Best price" purchase={history.best} />}
         <Card id="last" title="Last bought" purchase={history.last} />
       </div>
       <h2 id="past">Past purchases</h2>
