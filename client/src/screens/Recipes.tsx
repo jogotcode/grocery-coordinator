@@ -20,7 +20,7 @@ export function Recipes() {
   const { recipes, error } = useRecipes()
 
   return (
-    <Shell active="recipes" tiles problem={problem}>
+    <Shell active="recipes" problem={problem}>
       <div className="title-row">
         <Heading>Recipes</Heading>
         <Link className="icon-button icon-filled phone-only" to="/recipes/new" aria-label="Add a recipe">

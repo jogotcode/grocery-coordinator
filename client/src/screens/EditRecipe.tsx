@@ -287,8 +287,6 @@ function IngredientDialog({ ingredient, onSave, onRemove, onClose }: {
 
   function save(event: FormEvent) {
     event.preventDefault()
-    // The dialog is inside no form, but its events pass to the one around it in React.
-    event.stopPropagation()
     const tidy = tidyName(name)
     if (!tidy || tidy.length > ITEM_NAME.max) return setWrong(nameMessage('The ingredient name', ITEM_NAME.max))
     onSave({ name: tidy, amount: amount.trim() })

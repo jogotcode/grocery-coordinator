@@ -72,7 +72,7 @@ export function quantityFor(amount: string): number {
 
 const UNIT = '(?:cups?|teaspoons?|tsps?|tablespoons?|tbsps?|tbs|fl\\.? ?oz|ounces?|oz|pounds?|lbs?|grams?|kg|g|ml|'
   + 'lit(?:er|re)s?|l|pinch(?:es)?|dash(?:es)?|cloves?|cans?|jars?|packages?|packets?|pkgs?|bags?|box(?:es)?|'
-  + 'bottles?|slices?|sticks?|bunch(?:es)?|heads?|sprigs?|handfuls?|pieces?)'
+  + 'tins?|bottles?|slices?|sticks?|bunch(?:es)?|heads?|sprigs?|handfuls?|pieces?)'
 const PARENS = String.raw`(?:\([^()]*\)\s*)`
 const RANGE = `${NUMBER}(?:\\s*(?:-|–|to)\\s*${NUMBER})?`
 /** A number, a note in brackets and a unit, each as far as it is there; or "a pinch". */

@@ -429,9 +429,9 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .cards {
   --card: 168px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, min(var(--card), calc((100% - var(--gap)) / 2)));
+  grid-template-columns: repeat(auto-fill, min(var(--card), calc((100% - 14px) / 2)));
   justify-content: center;
-  gap: 24px var(--gap);
+  gap: 24px 14px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -462,13 +462,17 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 
 /* One recipe */
 .recipe { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 420px; }
-.recipe-top { display: flex; flex-direction: column; margin: -24px -12px 22px; padding: 24px 20px 18px; background: #F0F1F3; }
-.recipe-picture { flex: none; align-self: center; width: min(240px, 100%); }
+.recipe-top { position: relative; display: flex; flex-direction: column; margin: -24px -12px 22px; padding: 24px 20px 18px; background: #F0F1F3; }
+.recipe-top .back { position: absolute; top: 16px; left: 6px; margin: 0; }
+/* A square, smaller than an item's, so that the ingredients are in view. */
+.recipe-picture { flex: none; align-self: center; width: min(200px, calc(100% - 88px)); }
 .recipe .heading { margin-bottom: 18px; }
 .recipe h2 { margin-bottom: 10px; }
 .recipe section { margin-bottom: 22px; }
 .recipe .error { margin-bottom: 16px; }
 .ingredients button.tile-link, .ingredients .tile-link { width: 100%; gap: 0; padding: 0; border: 0; background: transparent; color: #000000; text-align: left; }
+/* A short name keeps its amount beside it, also on a narrow tile; a long one gives it the next line. */
+.ingredients .tile-name { flex: 1 1 auto; }
 .tile-amount { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 .steps { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 24px; overflow-wrap: anywhere; }
 .steps li { padding-left: 2px; }

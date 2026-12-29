@@ -57,7 +57,7 @@ describe('splitting pasted lines', () => {
       ['2 cloves garlic, minced', 'garlic, minced', '2 cloves'], ['3 cloves', 'cloves', '3'],
       ['a pinch of salt', 'salt', 'a pinch'], ['salt to taste', 'salt', 'to taste'],
       ['2-3 carrots', 'carrots', '2-3'], ['1 tbsp. olive oil', 'olive oil', '1 tbsp.'],
-      ['1) 4 lemons', 'lemons', '4'], ['* 2 lb asparagus', 'asparagus', '2 lb'],
+      ['1) 4 lemons', 'lemons', '4'], ['1 tin of beans', 'beans', '1 tin'], ['* 2 lb asparagus', 'asparagus', '2 lb'],
     ]) expect(parseIngredient(line!), line).toEqual({ name, amount })
   })
 
