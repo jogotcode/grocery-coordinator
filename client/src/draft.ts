@@ -3,6 +3,7 @@ import { tidyName } from '../../shared/names.js'
 import { cleanReceiptText, matchReceipt, type Receipt } from '../../shared/receipt.js'
 import { ITEM_NAME, MAX_RECEIPT_TEXT } from '../../shared/rules.js'
 import type { Item } from '../../shared/types.js'
+import { newId } from './queue.js'
 
 export interface Row {
   key: string
@@ -35,8 +36,8 @@ export function newName(text: string) {
   return calm.slice(0, ITEM_NAME.max).trim()
 }
 
-let rows = 0
-export const rowKey = () => `row-${++rows}`
+// Not counted: a draft that outlasts a reload keeps its keys.
+export const rowKey = () => `row-${newId()}`
 
 export function draftFrom(
   receipt: Receipt, items: Item[], receiptNames: Record<string, string>, today: string, requestId: string,

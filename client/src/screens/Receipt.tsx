@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { ITEM_NAME, nameMessage, STORE_NAME } from '../../../shared/rules.js'
 import type { Item } from '../../../shared/types.js'
 import { LineDialog } from '../components/LineDialog.js'
+import { Unconfirmed } from '../components/Unconfirmed.js'
 import { localDay } from '../days.js'
 import { leftOf, rowKey, unmatch, type Draft, type Row } from '../draft.js'
 import { useList } from '../list.js'
@@ -20,14 +21,21 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
   const [editing, setEditing] = useState<Editing | null>(null)
   const page = useRef<HTMLDivElement>(null)
   const items = data?.items
+  const { sent, sending } = state
 
   // An item removed meanwhile leaves its row unmatched, also if it is added again later.
   useEffect(() => {
     if (items) scan.change((now) => unmatch(now, items))
   }, [scan, items])
 
-  const rows = items ? unmatch(draft, items).rows : draft.rows
-  const itemOf = (row: Row) => items?.find((item) => item.id === row.itemId)
+  // A shop that was sent is shown as it was then, whatever has happened to the list since.
+  const rows = items && !sent ? unmatch(draft, items).rows : draft.rows
+  const itemOf = (row: Row): Item | undefined => {
+    const now = items?.find((item) => item.id === row.itemId)
+    if (!sent) return now
+    const then = sent.had.find((item) => item.id === row.itemId)
+    return then && { sectionId: null, photoUrl: now?.photoUrl ?? null, ...then }
+  }
   const tiles = rows.filter((row) => row.itemId !== null || row.adding)
   const loose = rows.filter((row) => row.itemId === null && !row.adding)
   const matched = new Set(rows.flatMap((row) => (row.itemId === null ? [] : [row.itemId]))).size
@@ -58,14 +66,18 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
     focusRow(row.key)
   }
 
-  async function finish(event: FormEvent) {
-    event.preventDefault()
-    if (!items) return
-    // Typed lines rarely name the store: go to the field that is missing.
-    if (!draft.store.trim()) page.current?.querySelector<HTMLInputElement>('.receipt-where input')?.focus()
-    await scan.finish(items)
+  async function send() {
+    await scan.finish(items ?? [])
     // Also after a failure: an item may be gone.
     await reload()
+  }
+
+  function finish(event: FormEvent) {
+    event.preventDefault()
+    if (!items || sent) return
+    // Typed lines rarely name the store: go to the field that is missing.
+    if (!draft.store.trim()) page.current?.querySelector<HTMLInputElement>('.receipt-where input')?.focus()
+    void send()
   }
 
   return (
@@ -74,56 +86,68 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
         <IconButton className="back" label="Back" icon="back" onClick={back} />
         <Heading>Check your receipt</Heading>
         <form noValidate onSubmit={finish}>
-          <div className="receipt-where">
-            <Field label="Store" maxLength={STORE_NAME.max} autoComplete="off" value={draft.store}
-              onChange={(e) => scan.change((now) => ({ ...now, store: e.target.value }))} />
-            <Field label="Date" type="date" max={localDay()} value={draft.boughtOn}
-              onChange={(e) => scan.change((now) => ({ ...now, boughtOn: e.target.value }))} />
-          </div>
-          <p className="count">
-            {matched === 0 ? 'Nothing matches your list yet.'
-              : `${matched} ${matched === 1 ? 'item matches' : 'items match'} your list.`}
-          </p>
-          {tiles.length > 0 && (
-            <ul className="grid grid-free grid-loose">
-              {tiles.map((row) => (
-                <RowTile key={row.key} row={row} item={itemOf(row)} rows={rows}
-                  onOpen={() => setEditing({ row, how: 'edit' })} />
-              ))}
-            </ul>
-          )}
-          {loose.length > 0 && (
-            <>
-              <ul className="loose-lines" aria-label="Lines not on your list">
-                {loose.map((row) => (
-                  <li key={row.key} data-row={row.key}>
-                    <div className="loose-text">
-                      <div className="loose-name">{row.name}</div>
-                      <div className="loose-note">
-                        Not on your list · {formatCents(row.cents)}{row.bought > 1 && ` · ${row.bought} bought`}
-                      </div>
-                    </div>
-                    <button type="button" className="pill" aria-label={`Add it: ${row.name}`} onClick={() => addIt(row)}>
-                      Add it
-                    </button>
-                    <button type="button" className="pill" aria-label={`Match to an item: ${row.name}`}
-                      onClick={() => setEditing({ row, how: 'match' })}>
-                      Match to an item
-                    </button>
-                  </li>
+          {/* Nothing of what was sent can be changed. */}
+          <fieldset className="locking" disabled={sent !== null}>
+            <div className="receipt-where">
+              <Field label="Store" maxLength={STORE_NAME.max} autoComplete="off" value={draft.store}
+                onChange={(e) => scan.change((now) => ({ ...now, store: e.target.value }))} />
+              <Field label="Date" type="date" max={localDay()} value={draft.boughtOn}
+                onChange={(e) => scan.change((now) => ({ ...now, boughtOn: e.target.value }))} />
+            </div>
+            <p className="count">
+              {matched === 0 ? 'Nothing matches your list yet.'
+                : `${matched} ${matched === 1 ? 'item matches' : 'items match'} your list.`}
+            </p>
+            {tiles.length > 0 && (
+              <ul className="grid grid-free grid-loose">
+                {tiles.map((row) => (
+                  <RowTile key={row.key} row={row} item={itemOf(row)} rows={rows}
+                    onOpen={() => setEditing({ row, how: 'edit' })} />
                 ))}
               </ul>
-              <p className="loose-hint">Lines you do not add or match are left out.</p>
+            )}
+            {loose.length > 0 && (
+              <>
+                <ul className="loose-lines" aria-label="Lines not on your list">
+                  {loose.map((row) => (
+                    <li key={row.key} data-row={row.key}>
+                      <div className="loose-text">
+                        <div className="loose-name">{row.name}</div>
+                        <div className="loose-note">
+                          Not on your list · {formatCents(row.cents)}{row.bought > 1 && ` · ${row.bought} bought`}
+                        </div>
+                      </div>
+                      <button type="button" className="pill" aria-label={`Add it: ${row.name}`} onClick={() => addIt(row)}>
+                        Add it
+                      </button>
+                      <button type="button" className="pill" aria-label={`Match to an item: ${row.name}`}
+                        onClick={() => setEditing({ row, how: 'match' })}>
+                        Match to an item
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="loose-hint">Lines you do not add or match are left out.</p>
+              </>
+            )}
+            <button type="button" className="quiet add-line" onClick={() => setEditing({ row: null, how: 'add' })}>
+              Add a line
+            </button>
+          </fieldset>
+          {/* The first time on its way, the buttons stay where they are. */}
+          {sent?.lost ? (
+            <div className="receipt-actions">
+              <Unconfirmed sending={sending} onRetry={() => void send()} />
+            </div>
+          ) : (
+            <>
+              <ErrorText>{state.finishError || error}</ErrorText>
+              <div className="receipt-actions">
+                <Button type="submit" disabled={!items || sent !== null || tiles.length === 0}>Finish shop</Button>
+                <Button variant="outline" disabled={sent !== null} onClick={() => scan.discard()}>Scan again</Button>
+              </div>
             </>
           )}
-          <button type="button" className="quiet add-line" onClick={() => setEditing({ row: null, how: 'add' })}>
-            Add a line
-          </button>
-          <ErrorText>{state.finishError || error}</ErrorText>
-          <div className="receipt-actions">
-            <Button type="submit" disabled={!items || state.sending || tiles.length === 0}>Finish shop</Button>
-            <Button variant="outline" disabled={state.sending} onClick={() => scan.discard()}>Scan again</Button>
-          </div>
         </form>
       </div>
       {editing && items && (

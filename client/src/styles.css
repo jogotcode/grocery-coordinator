@@ -412,6 +412,8 @@ dialog .picker legend { position: absolute; width: 1px; height: 1px; overflow: h
 .loose-hint { margin-top: 8px; }
 .pill { min-height: 44px; padding: 0 16px; border: 1px solid #000000; border-radius: 22px; background: transparent; color: #000000; font-size: 14px; font-weight: 600; }
 .add-line { align-self: flex-start; margin: 8px 0 8px -8px; }
+/* Only to disable what it holds; it takes no part in the layout. */
+.locking { display: contents; }
 .receipt form { display: flex; flex-direction: column; }
 .receipt form > .error { margin-bottom: 12px; }
 .receipt-actions { display: flex; flex-direction: column; gap: 10px; }

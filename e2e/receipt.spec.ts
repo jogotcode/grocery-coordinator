@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { expectTapTargets, openMembers, startHousehold } from './helpers.js'
+import { expect, test, type Page, type Route } from '@playwright/test'
+import { expectTapTargets, openMembers, startHousehold, UNCONFIRMED } from './helpers.js'
 
 const tab = (page: Page, name: string) => page.getByRole('link', { name, exact: true })
 const post = async (page: Page, name: string, quantity: number) =>
@@ -132,7 +132,33 @@ test('lines are corrected, matched, added and taken off, then finished', async (
   await expect(tile(page, 'Avocados')).toContainText('$2.25')
 })
 
-test('the draft stays across tabs, and a lost answer does not count the shop twice', async ({ page }) => {
+const again = (page: Page) => page.getByRole('button', { name: 'Try again' })
+
+/** The first shop sent reaches the server or not, as `answer` says; the rest go through. */
+async function failFirst(page: Page, answer: (route: Route) => Promise<unknown>) {
+  let first = true
+  await page.route('**/api/shops', async (route) => {
+    if (!first) return route.continue()
+    first = false
+    await answer(route)
+  })
+}
+
+async function expectLocked(page: Page) {
+  await expect(page.getByRole('alert')).toHaveText(UNCONFIRMED)
+  await expect(again(page)).toBeEnabled()
+  await expect(finish(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Scan again' })).toHaveCount(0)
+  for (const control of [page.getByLabel('Store'), page.getByLabel('Date'), tile(page, 'Bananas'),
+    page.getByRole('button', { name: 'Add it: Sourdough loaf' }), page.getByRole('button', { name: 'Add a line' })]) {
+    await expect(control).toBeDisabled()
+  }
+  // As it was at the sending, though the server may have lowered it since.
+  await expect(tile(page, 'Bananas')).toContainText('1 bought, 5 left')
+  await expect(tile(page, 'Milk')).toContainText('2 bought, 0 left')
+}
+
+test('after a lost answer the shop stays as it was sent, across tabs and reloads, and counts once', async ({ page }) => {
   await household(page)
   const bodies = sent(page)
   await typeIn(page, RECEIPT)
@@ -141,22 +167,48 @@ test('the draft stays across tabs, and a lost answer does not count the shop twi
   await tab(page, 'Scan').click()
   await expect(tile(page, 'Bananas')).toBeVisible()
 
-  let first = true
-  await page.route('**/api/shops', async (route) => {
-    if (!first) return route.continue()
-    first = false
-    await route.fetch()
-    await route.abort()
-  })
+  // The server saves it; the answer is lost.
+  await failFirst(page, async (route) => { await route.fetch(); await route.abort() })
   await finish(page).click()
-  await expect(page.getByRole('alert')).toHaveText('Could not reach the server. Check your connection and try again.')
-  await finish(page).click()
+  await expectLocked(page)
+  await expectTapTargets(page)
+  await page.getByRole('button', { name: 'Back' }).click()
+  await tab(page, 'Scan').click()
+  await expectLocked(page)
+  await page.reload()
+  await expectLocked(page)
+  await again(page).click()
   await expect(page).toHaveURL(/\/shop\//)
   expect(bodies).toHaveLength(2)
-  expect(bodies[1].requestId).toBe(bodies[0].requestId)
+  expect(bodies[1]).toEqual(bodies[0])
   expect(await quantities(page)).toEqual({ Bananas: 5, Milk: 0, Avocados: 1 })
   await page.goto('/scan')
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeVisible()
+})
+
+test('a shop on its way cannot be changed, a failing server leaves it locked, a refusal unlocks it', async ({ page }) => {
+  await household(page)
+  const bodies = sent(page)
+  await typeIn(page, RECEIPT)
+  let answer!: (status: number) => void
+  await page.route('**/api/shops', async (route) => {
+    const status = await new Promise<number>((done) => { answer = done })
+    await route.fulfill({ status, json: { error: { code: 'x', message: 'That was refused.' } } })
+  })
+  await finish(page).click()
+  await expect(page.getByLabel('Store')).toBeDisabled()
+  await expect(tile(page, 'Bananas')).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Scan again' })).toBeDisabled()
+  answer(500)
+  await expectLocked(page)
+  await again(page).click()
+  await expect(again(page)).toBeDisabled()
+  answer(400)
+  await expect(page.getByRole('alert')).toHaveText('That was refused.')
+  await expect(page.getByLabel('Store')).toBeEnabled()
+  await expect(finish(page)).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Scan again' })).toBeEnabled()
+  expect(bodies[1]).toEqual(bodies[0])
 })
 
 test('an item removed meanwhile leaves its line unmatched and the shop still finishes', async ({ page }) => {

@@ -1,6 +1,8 @@
-/** The "To be added" group, kept while the app is open. */
+/** The "To be added" group, kept for the tab, and sending it. */
 import { MAX_QUANTITY } from '../../shared/rules.js'
-import type { NewItem } from '../../shared/types.js'
+import type { Item, NewItem } from '../../shared/types.js'
+import { api } from './api.js'
+import { keep, kept, sendLocked } from './kept.js'
 
 export interface Queued {
   /** The cleaned name: there is one entry to a name. */
@@ -10,6 +12,8 @@ export interface Queued {
   /** A section's id, `null` for none, or `new:` and the name of one not made yet. */
   section: string | null
   photo: Blob | null
+  /** It had a photo, which a reload did not keep. */
+  hadPhoto?: boolean
 }
 
 /** The entries with one more: two of a name become one, with both quantities. */
@@ -22,6 +26,7 @@ export function withEntry(entries: Queued[], entry: Queued): Queued[] {
     name: old.name,
     quantity: Math.min(MAX_QUANTITY, old.quantity + entry.quantity),
     photo: entry.photo ?? old.photo,
+    ...(old.hadPhoto && { hadPhoto: true }),
   })
 }
 
@@ -34,22 +39,86 @@ export function newId() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-/** An "add these" request whose answer has not come. */
+/** An "add these" request, until the server is known to have taken or refused it. */
 export interface Sent {
-  id: string
-  items: NewItem[]
+  body: { requestId: string; items: NewItem[] }
   /** What it was made of, in the same order. */
   entries: Queued[]
+  /** No answer came, so it may or may not have added them. */
+  lost: boolean
 }
 
+export interface Done {
+  count: number
+  /** The items added without their photo, and why. */
+  failed: { item: Item; name: string; why: string }[]
+}
+
+export interface QueueState {
+  entries: Queued[]
+  /** While there is one, the group cannot be changed. */
+  sent: Sent | null
+  sending: boolean
+  error: string
+  /** A group just added, until the screen has seen to it. */
+  done: Done | null
+}
+
+export interface Sending {
+  /** Makes what is still to be made on the server, and says what to send. */
+  prepare(entries: Queued[]): Promise<NewItem[]>
+  /** Called for each item added. */
+  added(item: Item): void
+}
+
+interface Saved { entries: Queued[]; sent: Sent | null }
+
+const NO_PHOTO = 'Choose it again on this page.'
+
+const stored = (entries: Queued[]): Queued[] =>
+  entries.map((one) => (one.photo ? { ...one, photo: null, hadPhoto: true } : one))
+
 function createQueue(owner: string | null) {
-  let entries: Queued[] = []
-  let sent: Sent | null = null
+  const name = owner && `queue:${owner}`
+  const saved = name ? kept<Saved>(name) : null
+  let state: QueueState = {
+    entries: saved?.entries ?? [],
+    // What was on its way when the page went has had no answer.
+    sent: saved?.sent ? { ...saved.sent, lost: true } : null,
+    sending: false,
+    error: '',
+    done: null,
+  }
   const listeners = new Set<() => void>()
 
-  function set(next: Queued[]) {
-    entries = next
+  function set(next: Partial<QueueState>) {
+    const before = state
+    state = { ...state, ...next }
+    const { entries, sent } = state
+    if (name && (entries !== before.entries || sent !== before.sent)) {
+      keep(name, entries.length
+        ? { entries: stored(entries), sent: sent && { ...sent, entries: stored(sent.entries) } }
+        : null)
+    }
     listeners.forEach((listener) => listener())
+  }
+
+  const locked = () => state.sending || state.sent !== null
+
+  async function photos(added: (Item | null)[], entries: Queued[], seen: (item: Item) => void): Promise<Done> {
+    const failed: Done['failed'] = []
+    for (const [place, item] of added.entries()) {
+      if (!item) continue
+      seen(item)
+      const { photo, hadPhoto, name: called } = entries[place]!
+      try {
+        if (photo) await api('PUT', `/items/${item.id}/photo`, photo)
+        else if (hadPhoto) failed.push({ item, name: called, why: NO_PHOTO })
+      } catch (err) {
+        failed.push({ item, name: called, why: (err as Error).message })
+      }
+    }
+    return { count: added.length, failed }
   }
 
   return {
@@ -58,35 +127,55 @@ function createQueue(owner: string | null) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    entries: () => entries,
-    put: (entry: Queued) => set(withEntry(entries, entry)),
+    snapshot: () => state,
+    entries: () => state.entries,
+    put(entry: Queued) {
+      if (!locked()) set({ entries: withEntry(state.entries, entry) })
+    },
     /** Taking the last one takes the entry out. */
     adjust(key: string, delta: number) {
-      set(entries.flatMap((one) => {
+      if (locked()) return
+      set({ entries: state.entries.flatMap((one) => {
         if (one.key !== key) return [one]
         const quantity = Math.min(MAX_QUANTITY, one.quantity + delta)
         return quantity > 0 ? [{ ...one, quantity }] : []
-      }))
+      }) })
     },
-    /** The request to repeat: it may or may not have reached the server. */
-    unanswered: () => sent,
-    /** Kept until `answered`, so that repeating it, with its id, cannot add anything twice. */
-    send(sending: Queued[], items: NewItem[]): Sent {
-      sent = { id: newId(), items, entries: sending }
-      return sent
+    clearError() {
+      if (state.error) set({ error: '' })
     },
-    /** What became of it: its items were added, or none were. */
-    answered(added: boolean) {
-      const was = sent
-      sent = null
-      if (!added || !was) return
-      // What was raised since stays in the group, with what was not sent yet.
-      set(entries.flatMap((one) => {
-        const gone = was.entries.find((old) => old.key === one.key)
-        if (!gone) return [one]
-        const quantity = one.quantity - gone.quantity
-        return quantity > 0 ? [{ ...one, quantity, photo: one.photo === gone.photo ? null : one.photo }] : []
-      }))
+    /**
+     * Adds the group, with the filled-in entry if there is one, or repeats what went without an
+     * answer, as it was.
+     */
+    async submit(typed: Queued | null, { prepare, added }: Sending) {
+      if (state.sending) return
+      let sent = state.sent
+      if (sent) set({ sending: true, error: '' })
+      else {
+        const entries = typed ? withEntry(state.entries, typed) : state.entries
+        if (!entries.length) return
+        set({ entries, sending: true, error: '' })
+        try {
+          sent = { body: { requestId: newId(), items: await prepare(entries) }, entries, lost: false }
+        } catch (err) {
+          return set({ sending: false, error: (err as Error).message })
+        }
+        set({ sent })
+      }
+      const outcome = await sendLocked<{ items: (Item | null)[] }>('/items/batch', sent.body)
+      if ('refused' in outcome) return set({ sending: false, sent: null, error: outcome.refused.message })
+      if ('unknown' in outcome) return set({ sending: false, sent: { ...sent, lost: true } })
+      set({ entries: [], sent: null })
+      const done = await photos(outcome.saved.items, sent.entries, added)
+      // With no screen here and nothing amiss, there is nothing left to show.
+      set({ sending: false, done: listeners.size || done.failed.length ? done : null })
+    },
+    /** The group just added, once. */
+    taken() {
+      const { done } = state
+      if (done) set({ done: null })
+      return done
     },
   }
 }
@@ -95,7 +184,7 @@ export type Queue = ReturnType<typeof createQueue>
 
 let current: Queue | null = null
 
-/** The group of one person in one household; anyone else coming starts an empty one. */
+/** The group of one person in one household; anyone else coming starts with their own. */
 export function queueFor(owner: string | null): Queue {
   if (current?.owner !== owner) current = createQueue(owner)
   return current
