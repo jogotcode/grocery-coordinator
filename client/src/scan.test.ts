@@ -100,3 +100,11 @@ test('a storage that fails leaves the screen working', async () => {
   await scan.finish(items)
   expect(scan.snapshot().finished).toBe('9')
 })
+
+test('a year typed as 0026 is refused before anything is sent', async () => {
+  const scan = drafted('g')
+  scan.change((draft) => ({ ...draft, boughtOn: '0026-12-01' }))
+  await scan.finish(items)
+  expect(scan.snapshot().finishError).toBe('Enter a date from the year 2000 on.')
+  expect(api).not.toHaveBeenCalled()
+})

@@ -103,7 +103,7 @@ export function Receipt({ scan, draft, state }: { scan: Scan; draft: Draft; stat
             <div className="receipt-where" onKeyDown={leave}>
               <Field label="Store" maxLength={STORE_NAME.max} autoComplete="off" enterKeyHint="done" value={draft.store}
                 onChange={(e) => scan.change((now) => ({ ...now, store: e.target.value }))} />
-              <Field label="Date" type="date" enterKeyHint="done" max={localDay()} value={draft.boughtOn}
+              <Field label="Date" type="date" enterKeyHint="done" min="2000-01-01" max={localDay()} value={draft.boughtOn}
                 onChange={(e) => scan.change((now) => ({ ...now, boughtOn: e.target.value }))} />
             </div>
             <p className="count">

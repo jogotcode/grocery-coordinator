@@ -4,7 +4,7 @@ import {
   RECEIPT_TEXT_MESSAGE, REQUEST_ID_MESSAGE, SHOP_DATE_MESSAGE, SHOP_LINES_MESSAGE, STORE_NAME,
 } from '../../../shared/rules.js'
 import { cleanReceiptText } from '../../../shared/receipt.js'
-import { isShopDate } from '../../../shared/shops.js'
+import { shopDateProblem } from '../../../shared/shops.js'
 import type { NewItem } from '../../../shared/types.js'
 
 export class ApiError extends Error {
@@ -73,7 +73,9 @@ export function checkShop(body: unknown): ShopRequest {
   if (!sent || typeof sent !== 'object') throw invalid('Check the receipt and try again.')
   if (typeof sent.requestId !== 'string' || !UUID.test(sent.requestId)) throw invalid(REQUEST_ID_MESSAGE)
   const store = checkName(sent.store, STORE_NAME.label, STORE_NAME.max)
-  if (typeof sent.boughtOn !== 'string' || !isShopDate(sent.boughtOn)) throw invalid(SHOP_DATE_MESSAGE)
+  if (typeof sent.boughtOn !== 'string') throw invalid(SHOP_DATE_MESSAGE)
+  const problem = shopDateProblem(sent.boughtOn)
+  if (problem) throw invalid(problem)
   const list = (value: unknown) => {
     if (!Array.isArray(value) || value.length > MAX_SHOP_LINES) throw invalid(SHOP_LINES_MESSAGE)
     return value.map((line: Record<string, unknown> | null) => {

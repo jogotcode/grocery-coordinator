@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ITEM_GONE_MESSAGE, NOT_FOUND_MESSAGE, SHOP_DATE_MESSAGE } from '../../shared/rules.js'
+import { ITEM_GONE_MESSAGE, NOT_FOUND_MESSAGE, SHOP_DATE_MESSAGE, SHOP_DATE_OLD_MESSAGE } from '../../shared/rules.js'
 import { matchReceipt } from '../../shared/receipt.js'
 import type { Item, ItemPurchases, ListData, Shop } from '../../shared/types.js'
 import { addItem, call, founder, signUp, startApp, type TestApp } from './helpers.js'
@@ -184,6 +184,16 @@ describe('finishing a shop', () => {
       const res = await post(a.token, { boughtOn, added })
       expect([res.statusCode, res.json().error.message], String(boughtOn)).toEqual([400, SHOP_DATE_MESSAGE])
     }
+  })
+
+  it('refuses a date before 2000, such as a year typed as 0026', async () => {
+    const a = await founder(t.app)
+    const added = [{ name: 'Jam', bought: 1, cents: 1 }]
+    for (const boughtOn of ['0026-12-01', '1999-12-31']) {
+      const res = await post(a.token, { boughtOn, added })
+      expect([res.statusCode, res.json().error.message], boughtOn).toEqual([400, SHOP_DATE_OLD_MESSAGE])
+    }
+    expect((await post(a.token, { boughtOn: '2000-01-01', added })).statusCode).toBe(201)
   })
 
   it('refuses a body outside the limits', async () => {

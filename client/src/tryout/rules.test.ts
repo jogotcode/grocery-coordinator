@@ -67,6 +67,8 @@ describe('the try-out\'s "finish shop" request', () => {
       [{ store: ' ' }, 'The store name must be 1 to 60 characters.'],
       [{ boughtOn: '2026-02-30' }, 'Enter the date of the shop. It cannot be in the future.'],
       [{ boughtOn: '2999-01-01' }, 'Enter the date of the shop. It cannot be in the future.'],
+      [{ boughtOn: '0026-01-05' }, 'Enter a date from the year 2000 on.'],
+      [{ boughtOn: '1999-12-31' }, 'Enter a date from the year 2000 on.'],
       [{ lines: [] }, 'A shop must have 1 to 200 lines.'],
       [{ lines: Array(201).fill(line) }, 'A shop must have 1 to 200 lines.'],
       [{ lines: [{ ...line, bought: 0 }] }, 'The number bought must be a whole number from 1 to 999.'],

@@ -3,7 +3,8 @@
  * while the person is on another tab.
  */
 import { parseReceipt } from '../../shared/receipt.js'
-import { nameMessage, SHOP_DATE_MESSAGE, STORE_NAME } from '../../shared/rules.js'
+import { nameMessage, STORE_NAME } from '../../shared/rules.js'
+import { shopDateProblem } from '../../shared/shops.js'
 import type { Item, ListData, Shop } from '../../shared/types.js'
 import { localDay } from './days.js'
 import { draftFrom, shopBody, type Draft } from './draft.js'
@@ -117,7 +118,8 @@ function createScan(owner: string | null) {
       let sent = state.sent
       if (!sent) {
         if (!draft.store.trim()) return set({ finishError: nameMessage(STORE_NAME.label, STORE_NAME.max) })
-        if (!draft.boughtOn) return set({ finishError: SHOP_DATE_MESSAGE })
+        const problem = shopDateProblem(draft.boughtOn)
+        if (problem) return set({ finishError: problem })
         const body = shopBody(draft, items)
         const ids = new Set(body.lines.map((line) => line.itemId))
         const had = items.filter((item) => ids.has(item.id)).map(({ id, name, quantity }) => ({ id, name, quantity }))

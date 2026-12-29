@@ -5,7 +5,7 @@ import {
   BOUGHT_MESSAGE, ITEM_GONE_MESSAGE, ITEM_NAME, MAX_CENTS, MAX_QUANTITY, MAX_RECEIPT_TEXT, MAX_SHOP_LINES,
   PRICE_MESSAGE, RECEIPT_TEXT_MESSAGE, SHOP_DATE_MESSAGE, SHOP_LINES_MESSAGE, STORE_NAME,
 } from '../shared/rules.js'
-import { isShopDate, PURCHASES_SHOWN, unitCents } from '../shared/shops.js'
+import { PURCHASES_SHOWN, shopDateProblem, unitCents } from '../shared/shops.js'
 import { cleanName } from '../shared/names.js'
 import { cleanReceiptText } from '../shared/receipt.js'
 import type { ItemPurchases, NewItem, Purchase, Shop, ShopLine, ShopNews } from '../shared/types.js'
@@ -25,7 +25,10 @@ const lineList = <T extends z.ZodType>(line: T) =>
 const shopBody = z.object({
   requestId: z.guid('That request could not be read.'),
   store: nameSchema(STORE_NAME.label, STORE_NAME.max),
-  boughtOn: z.string(SHOP_DATE_MESSAGE).refine(isShopDate, SHOP_DATE_MESSAGE),
+  boughtOn: z.string(SHOP_DATE_MESSAGE).superRefine((value, context) => {
+    const problem = shopDateProblem(value)
+    if (problem) context.addIssue({ code: 'custom', message: problem })
+  }),
   lines: lineList(z.object({
     itemId: z.string(ITEM_GONE_MESSAGE), bought, cents, receiptText: receiptText.optional(),
   }, SHOP_LINES_MESSAGE)),
