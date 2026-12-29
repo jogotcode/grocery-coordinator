@@ -1,5 +1,6 @@
+import { memo } from 'react'
 import { Link } from 'react-router'
-import { toBuyCount } from '../../../shared/recipes.js'
+import { matchItem, toBuyCount } from '../../../shared/recipes.js'
 import type { Item, Recipe } from '../../../shared/types.js'
 import { RecipePicture } from '../components/RecipePicture.js'
 import { useList } from '../list.js'
@@ -14,6 +15,29 @@ function summary(recipe: Recipe, items: Item[] | undefined) {
   const toBuy = toBuyCount(recipe.ingredients, items)
   return `${all}, ${toBuy ? `${toBuy} to buy` : 'all at home'}`
 }
+
+const NONE: Item[] = []
+
+interface CardProps { recipe: Recipe; items: Item[]; note: string }
+
+/** The household's photos a card shows. */
+const photos = ({ recipe, items }: CardProps) =>
+  recipe.ingredients.slice(0, 2).map((one) => matchItem(one.name, items, one.amount)?.photoUrl).join(' ')
+
+/** Drawn again only when it would look different, so that a long grid stays quick to check. */
+const Card = memo(function Card({ recipe, items, note }: CardProps) {
+  return (
+    <li>
+      <Link className="card-link" to={`/recipes/${recipe.id}`}>
+        <span className="card-picture"><RecipePicture recipe={recipe} items={items} /></span>
+        <span>
+          <span className="card-name">{recipe.name}</span>
+          <span className="card-note">{note}</span>
+        </span>
+      </Link>
+    </li>
+  )
+}, (a, b) => a.recipe === b.recipe && a.note === b.note && photos(a) === photos(b))
 
 export function Recipes() {
   const { data, problem } = useList()
@@ -37,15 +61,7 @@ export function Recipes() {
       )}
       <ul className="cards">
         {recipes?.map((recipe) => (
-          <li key={recipe.id}>
-            <Link className="card-link" to={`/recipes/${recipe.id}`}>
-              <span className="card-picture"><RecipePicture recipe={recipe} items={data?.items ?? []} /></span>
-              <span>
-                <span className="card-name">{recipe.name}</span>
-                <span className="card-note">{summary(recipe, data?.items)}</span>
-              </span>
-            </Link>
-          </li>
+          <Card key={recipe.id} recipe={recipe} items={data?.items ?? NONE} note={summary(recipe, data?.items)} />
         ))}
       </ul>
     </Shell>

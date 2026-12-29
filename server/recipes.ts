@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { checkRecipe, type RecipeContent } from '../shared/recipes.js'
@@ -67,8 +68,15 @@ export async function recipeRoutes(app: FastifyInstance, opts: { db: Db }) {
   const { inHousehold } = guards(db)
   const member = { onRequest: inHousehold }
 
-  app.get('/api/recipes', member, async (req): Promise<{ recipes: Recipe[] }> =>
-    ({ recipes: await selectRecipes(db, req.householdId) }))
+  // Asked every few seconds and large, so it is not sent again while it says the same.
+  app.get('/api/recipes', member, async (req, reply) => {
+    const body = JSON.stringify({ recipes: await selectRecipes(db, req.householdId) })
+    const etag = `"${createHash('sha256').update(body).digest('base64url')}"`
+    reply.header('etag', etag).header('cache-control', 'private, no-cache')
+    // A proxy that compresses the answer marks its tag as weak.
+    if (req.headers['if-none-match']?.replace(/^W\//, '') === etag) return reply.code(304).send()
+    return reply.type('application/json; charset=utf-8').send(body)
+  })
 
   app.post('/api/recipes', member, async (req, reply) => {
     const { requestId } = parse(requestBody, req.body)

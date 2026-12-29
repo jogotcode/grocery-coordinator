@@ -169,3 +169,41 @@ describe('recipes', () => {
     await db.close()
   })
 })
+
+describe('a poll with nothing new', () => {
+  it('is answered 304 with no body, until something changes', async () => {
+    const a = await founder(t.app)
+    await made(a.token)
+    const get = (tag?: string) => call(t.app, a.token, 'GET', '/api/recipes', undefined, tag ? { 'if-none-match': tag } : {})
+    const first = await get()
+    const tag = first.headers.etag as string
+    expect(tag).toBeTruthy()
+    for (const sent of [tag, `W/${tag}`]) {
+      const again = await get(sent)
+      expect([again.statusCode, again.body]).toEqual([304, ''])
+    }
+    await made(a.token, { name: 'Stew' })
+    const changed = await get(tag)
+    expect(changed.statusCode).toBe(200)
+    expect(changed.json().recipes).toHaveLength(2)
+    expect(changed.headers.etag).not.toBe(tag)
+  })
+})
+
+describe('half a character', () => {
+  it('is refused with a sentence everywhere a name is typed, not answered 500', async () => {
+    const a = await founder(t.app)
+    const bad = 'x\ud83c'
+    const send = (url: string, body: object) => call(t.app, a.token, 'POST', url, body)
+    for (const res of [
+      await create(a.token, { name: bad }),
+      await create(a.token, { steps: [bad] }),
+      await send('/api/items', { name: bad, quantity: 1, sectionId: null }),
+      await send('/api/sections', { name: bad }),
+      await send('/api/shops', {
+        requestId: randomUUID(), store: bad, boughtOn: '2026-01-05', lines: [], added: [{ name: 'Ice', bought: 1, cents: 1 }],
+      }),
+      await call(t.app, (await signUp(t.app)).token, 'POST', '/api/household', { name: bad }),
+    ]) expect(res.statusCode, res.body).toBe(400)
+  })
+})

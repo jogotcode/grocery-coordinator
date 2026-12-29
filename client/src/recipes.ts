@@ -21,23 +21,39 @@ export function createStore(owner: string, onNoHousehold: () => void) {
   let asked = 0
   /** Answers to anything asked before this are out of date. */
   let applied = 0
+  /** What the server last told, so that it need not tell it again. */
+  let etag: string | undefined
 
   function set(next: Snapshot) {
     snapshot = next
     listeners.forEach((listener) => listener())
   }
 
-  async function load() {
+  /** Null once the server has answered, else why it did not. */
+  async function load(): Promise<string | null> {
     const order = ++asked
     try {
-      const { recipes } = await api<{ recipes: Recipe[] }>('GET', '/recipes')
-      if (order <= applied) return
+      const cache = { etag }
+      const answer = await api<{ recipes: Recipe[] } | undefined>('GET', '/recipes', undefined, cache)
+      if (order <= applied) return null
       applied = order
-      set({ recipes, error: null })
+      etag = cache.etag
+      // The same snapshot while nothing changed, so that nothing is drawn again.
+      if (answer && (snapshot.error !== null || JSON.stringify(answer.recipes) !== JSON.stringify(snapshot.recipes))) {
+        set({ recipes: answer.recipes, error: null })
+      }
+      return null
     } catch (err) {
       if (err instanceof ApiError && err.code === 'no_household') onNoHousehold()
       else if (snapshot.recipes === null) set({ recipes: null, error: (err as Error).message })
+      return (err as Error).message
     }
+  }
+
+  /** What is on its way is out of date, and what is shown no longer what the server told. */
+  function outdate() {
+    applied = asked
+    etag = undefined
   }
 
   return {
@@ -50,14 +66,15 @@ export function createStore(owner: string, onNoHousehold: () => void) {
     snapshot: () => snapshot,
     /** A recipe the server has just answered with, shown before the next check. */
     put(recipe: Recipe) {
-      applied = asked
+      outdate()
       if (!snapshot.recipes) return
+      if (snapshot.recipes.some((one) => one.id === recipe.id && one.version > recipe.version)) return
       const others = snapshot.recipes.filter((one) => one.id !== recipe.id)
       set({ recipes: [...others, recipe].sort(byName), error: null })
     },
     /** After something was changed on the server. */
     reload() {
-      applied = asked
+      outdate()
       return load()
     },
   }

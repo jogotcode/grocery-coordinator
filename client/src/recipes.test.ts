@@ -44,3 +44,29 @@ test('one owner\'s recipes are not another\'s', () => {
   expect(recipesFor('d', () => {})!.snapshot().recipes).toBeNull()
   expect(recipesFor(null, () => {})).toBeNull()
 })
+
+test('a check with nothing new keeps the same snapshot, and sends what it was last told', async () => {
+  const tags: (string | undefined)[] = []
+  vi.mocked(api).mockImplementation(async (_method, _path, _body, cache) => {
+    tags.push(cache!.etag)
+    cache!.etag = '"1"'
+    return (tags.length === 2 ? undefined : { recipes: [recipe('1', 'Stew')] }) as never
+  })
+  const store = createStore('e', () => {})
+  await store.load()
+  const before = store.snapshot()
+  await store.load() // 304
+  await store.load() // the same again, from a server without ETags
+  expect(store.snapshot()).toBe(before)
+  expect(tags).toEqual([undefined, '"1"', '"1"'])
+  await store.reload()
+  expect(tags.at(-1)).toBeUndefined()
+})
+
+test('an older copy does not take the place of a newer one', async () => {
+  vi.mocked(api).mockResolvedValue({ recipes: [{ ...recipe('1', 'Newer'), version: 3 }] })
+  const store = createStore('f', () => {})
+  await store.load()
+  store.put({ ...recipe('1', 'Older'), version: 2 })
+  expect(names(store)).toEqual(['Newer'])
+})
